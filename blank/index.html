@@ -254,7 +254,7 @@ function scatter(){
   var a=Math.random()*Math.PI*2,rx=W/2+PW*.9+Math.random()*PW*1.2,rz=H/2+PH*.9+Math.random()*PH*1.2;
   var x=Math.cos(a)*rx,z=Math.sin(a)*rz;
   p.gi=i;p.vy=0;p.sq=0;p.sqv=0;p.goal.set(x,i*.004,z);p.mesh.position.set(x,6+i*.4,z);
-  p.mesh.rotation.y=(Math.random()-.5)*.8;p.ry=p.mesh.rotation.y;
+  p.mesh.rotation.y=(Math.random()*2-1)*Math.PI;p.ry=p.mesh.rotation.y; // loose pieces lie at any angle
  });
 }
 function resize(){
@@ -277,7 +277,7 @@ cv.addEventListener('pointerdown',function(e){
  if(Object.keys(pointers).length>=2){if(drag){drag.hold=false;drag=null}orbit=null;pinch=pdist();return}
  var p=pick(e);
  if(p){
-  drag=p;p.hold=true;p.pg=p.goal.clone();
+  drag=p;p.hold=true;p.pg=p.goal.clone();p.ry=0; // picked up: it straightens and stays straight
   var v=planeHit(e);p.off=v?new THREE.Vector3(p.goal.x-v.x,0,p.goal.z-v.z):new THREE.Vector3();
  }else{orbit=true;orbitMove=0}
  e.preventDefault();
