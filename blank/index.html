@@ -9,7 +9,7 @@ canvas{position:fixed;left:0;top:0;width:100%;height:100%;touch-action:none;disp
 <script type="module">
 import * as THREE from './three.module.min.js';
 var IMG_SRC='foot.jpg';            // swap this file for any picture
-var COLS=4,ROWS=3,DEPTH=.14,HOLD=1.3,LNS=+(new URLSearchParams(location.search).get('lns')||.3);
+var COLS=4,ROWS=3,DEPTH=.14,HOLD=1.3,LNS=+(new URLSearchParams(location.search).get('lns')||.22);
 
 var renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
@@ -192,8 +192,8 @@ function build(tex){
  function band(v0,v1,col){lx.fillStyle=col;lx.fillRect(0,Math.round((1-v1)*128),256,Math.round((v1-v0)*128)+1)}
  band(0,.14,'#c4c6c7');      // bottom cap: plain grey backing board (sampled at v=.06)
  band(.14,.2,'#c2c1bb');      // backing paper layer at the bottom of the wall
- band(.2,.87,'#8f979f');      // pressed chipboard core (blue-grey)
- band(.87,.885,'#7d848b');    // glue line under the print paper
+ band(.2,.87,'#a9afb4');      // pressed chipboard core (blue-grey)
+ band(.87,.885,'#8e949a');    // glue line under the print paper
  band(.885,.93,'#f1eee7');    // print paper
  band(.93,1,'#dcd6cc');       // die-crushed, slightly worn top rim (bevel)
  var ld=lx.getImageData(0,0,256,128),dd=ld.data;
@@ -203,7 +203,7 @@ function build(tex){
  lx.putImageData(ld,0,0);
  var layerTex=new THREE.CanvasTexture(lc);layerTex.colorSpace=THREE.SRGBColorSpace;layerTex.channel=1;
  layerTex.wrapS=THREE.RepeatWrapping;layerTex.wrapT=THREE.ClampToEdgeWrapping;layerTex.repeat.set(2,1);layerTex.anisotropy=4;
- var sideMat=new THREE.MeshStandardMaterial({color:0xffffff,map:layerTex,vertexColors:true,roughness:.9});
+ var sideMat=new THREE.MeshStandardMaterial({color:0xffffff,map:layerTex,vertexColors:true,roughness:1});
  var r,c;
  for(r=0;r<ROWS-1;r++){hE[r]=[];for(c=0;c<COLS;c++)hE[r][c]={s:rnd(),e:edgeParams()}}
  for(r=0;r<ROWS;r++){vE[r]=[];for(c=0;c<COLS-1;c++)vE[r][c]={s:rnd(),e:edgeParams()}}
