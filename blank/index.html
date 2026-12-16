@@ -53,11 +53,11 @@ function build(tex){
   var sh=new THREE.Shape();sh.moveTo(x,-y);
   edge(sh,x,y,x+PW,y,top);edge(sh,x+PW,y,x+PW,y+PH,rig);
   edge(sh,x+PW,y+PH,x,y+PH,bot);edge(sh,x,y+PH,x,y,lef);
-  var g=new THREE.ExtrudeGeometry(sh,{depth:DEPTH,bevelEnabled:false,curveSegments:10,steps:1});
+  var g=new THREE.ExtrudeGeometry(sh,{depth:DEPTH,bevelEnabled:true,bevelThickness:.045,bevelSize:.045,bevelOffset:-.045,bevelSegments:2,curveSegments:10,steps:1});
   var pos=g.attributes.position,uv=g.attributes.uv;
   for(var i=0;i<pos.count;i++)uv.setXY(i,pos.getX(i)/W,1+pos.getY(i)/H);
   var cx=x+PW/2,cy=-(y+PH/2);
-  g.translate(-cx,-cy,0);g.rotateX(-Math.PI/2); // lay flat on the table: extrude goes up
+  g.translate(-cx,-cy,.045);g.rotateX(-Math.PI/2); // lay flat on the table: extrude goes up
   var m=new THREE.Mesh(g,[capMat,sideMat]);
   var tgt=new THREE.Vector3(cx-W/2,0,-(cy+H/2));
   var p={mesh:m,target:tgt,goal:new THREE.Vector3(),locked:false,hold:false,pop:0,r:r,c:c,fall:true};
