@@ -1,3 +1,56 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blank Site</title>
-<style>html,body{margin:0;height:100%;background:#fff;font-family:system-ui,sans-serif}</style></head><body></body></html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Solve to Enter</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#14121f;color:#eee;font-family:-apple-system,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+#gate{display:flex;flex-direction:column;align-items:center;padding:20px}
+h1{margin:10px 0 4px;font-size:26px}
+p{margin:4px 0 14px;color:#aab}
+#board{position:relative;width:min(88vw,70vh,480px);height:min(88vw,70vh,480px);background:#000;border-radius:10px;overflow:hidden;touch-action:manipulation}
+.t{position:absolute;width:33.333%;height:33.333%;background-size:300% 300%;border:2px solid #14121f;cursor:pointer;-webkit-transition:left .15s,top .15s;transition:left .15s,top .15s}
+#moves{margin-top:12px;color:#aab}
+button{margin-top:12px;padding:10px 18px;font-size:16px;border:0;border-radius:8px;background:#6c5ce7;color:#fff}
+#site{display:none;padding:40px 20px;text-align:center}
+#site h1{font-size:40px}
+</style></head><body>
+<div id="gate">
+<h1>Solve the puzzle to enter</h1>
+<p>Tap a tile next to the gap to slide it.</p>
+<div id="board"></div>
+<div id="moves">Moves: 0</div>
+<button id="shuffle">Shuffle again</button>
+</div>
+<div id="site"><h1>You're in!</h1><p>Full site goes here.</p></div>
+<script>
+// Swap this for a real picture later: IMG = "photo.jpg" (a file in this folder)
+var svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><rect width="300" height="300" fill="#bfe3ff"/><rect y="230" width="300" height="70" fill="#8fd18f"/>'+
+'<path d="M120 40 C150 30 185 45 190 85 C195 130 175 160 185 200 C192 235 175 270 130 272 C95 274 80 245 92 215 C104 185 108 160 105 125 C102 90 100 55 120 40Z" fill="#f2c29b" stroke="#c9936b" stroke-width="4"/>'+
+'<ellipse cx="205" cy="62" rx="14" ry="17" fill="#f2c29b" stroke="#c9936b" stroke-width="4"/>'+
+'<ellipse cx="180" cy="38" rx="12" ry="15" fill="#f2c29b" stroke="#c9936b" stroke-width="4"/>'+
+'<ellipse cx="152" cy="28" rx="12" ry="14" fill="#f2c29b" stroke="#c9936b" stroke-width="4"/>'+
+'<ellipse cx="127" cy="30" rx="11" ry="13" fill="#f2c29b" stroke="#c9936b" stroke-width="4"/>'+
+'<ellipse cx="108" cy="42" rx="14" ry="17" fill="#f2c29b" stroke="#c9936b" stroke-width="4"/>'+
+'<text x="150" y="292" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#235">placeholder foot</text></svg>';
+var IMG='data:image/svg+xml;utf8,'+encodeURIComponent(svg);
+var N=3,board=document.getElementById('board'),movesEl=document.getElementById('moves');
+var order,tiles=[],moves=0,done=false;
+function build(){for(var i=0;i<N*N-1;i++){var t=document.createElement('div');t.className='t';
+ t.style.backgroundImage='url("'+IMG+'")';
+ t.style.backgroundPosition=(i%N)*50+'% '+Math.floor(i/N)*50+'%';
+ (function(i){t.onclick=function(){tap(i)}})(i);board.appendChild(t);tiles[i]=t;}}
+function place(){for(var i=0;i<N*N-1;i++){var p=order.indexOf(i);tiles[i].style.left=(p%N)*100/N+'%';tiles[i].style.top=Math.floor(p/N)*100/N+'%';}}
+function tap(i){if(done)return;var p=order.indexOf(i),g=order.indexOf(N*N-1);
+ var dx=Math.abs(p%N-g%N),dy=Math.abs(Math.floor(p/N)-Math.floor(g/N));
+ if(dx+dy!==1)return;order[g]=i;order[p]=N*N-1;moves++;movesEl.textContent='Moves: '+moves;place();check();}
+function check(){for(var i=0;i<N*N;i++)if(order[i]!==i)return;
+ done=true;setTimeout(function(){document.getElementById('gate').style.display='none';document.getElementById('site').style.display='block';},500);}
+function shuffle(){order=[];for(var i=0;i<N*N;i++)order.push(i);
+ var g=N*N-1;for(var k=0;k<200;k++){var nb=[],r=Math.floor(g/N),c=g%N;
+  if(r>0)nb.push(g-N);if(r<N-1)nb.push(g+N);if(c>0)nb.push(g-1);if(c<N-1)nb.push(g+1);
+  var s=nb[Math.floor(Math.random()*nb.length)];order[g]=order[s];order[s]=N*N-1;g=s;}
+ moves=0;movesEl.textContent='Moves: 0';done=false;place();}
+document.getElementById('shuffle').onclick=shuffle;
+build();shuffle();
+</script></body></html>
