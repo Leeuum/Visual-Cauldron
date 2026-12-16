@@ -9,11 +9,11 @@ canvas{position:fixed;left:0;top:0;width:100%;height:100%;touch-action:none;disp
 <script type="module">
 import * as THREE from './three.module.min.js';
 var IMG_SRC='foot.jpg';            // swap this file for any picture
-var COLS=4,ROWS=3,DEPTH=.1,HOLD=1.3,LNS=+(new URLSearchParams(location.search).get('lns')||.3);
+var COLS=4,ROWS=3,DEPTH=.14,HOLD=1.3,LNS=+(new URLSearchParams(location.search).get('lns')||.3);
 
 var renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
-renderer.setClearColor(0xffffff);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap; // PCF honours shadow.radius (17 taps, same cost class as PCFSoft's 16)
+renderer.setClearColor(0xffffff);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap; // PCF honours shadow.radius (17 taps, same cost class as PCFSoft's 16)
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08; // clear colour is not tone-mapped -> background stays #fff
 document.body.appendChild(renderer.domElement);
 var cv=renderer.domElement,scene=new THREE.Scene();
@@ -123,7 +123,7 @@ function makeLinenMaps(SZ,N){
  function tx(c){var t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;return t}
  return{normal:tx(nc),rough:tx(rc)};
 }
-var BT=.01,BS=.012; // bevel: a slightly rounded, die-crushed top/bottom rim
+var BT=.03,BS=.034; // bevel: a slightly rounded, die-crushed top/bottom rim
 // One-time geometry pass: reorder the non-indexed ExtrudeGeometry so the TOP cap comes first
 // and bottom cap + side walls follow contiguously -> still 2 groups / 2 draw calls per piece,
 // with the bottom cap rendered by the cardboard (side) material instead of the photo.
@@ -135,9 +135,13 @@ function dieCut(g,dep){ // dep: this piece's board thickness (varies per piece)
   var a=t*3,b=a+3,c=a+6,ux=P[b]-P[a],uy=P[b+1]-P[a+1],vx=P[c]-P[a],vy=P[c+1]-P[a+1];
   (ux*vy-uy*vx>0?top:bot).push(t);
  }
- var order=[];top.forEach(function(t){order.push(t,t+1,t+2)});bot.forEach(function(t){order.push(t,t+1,t+2)});
- for(i=capEnd;i<n;i++)order.push(i);
- var p2=new Float32Array(n*3),n2=new Float32Array(n*3),uv=new Float32Array(n*2),uv1=new Float32Array(n*2),nTop=top.length*3;
+ // top-bevel triangles (entirely above the board's top surface) join the printed face, so the
+ // print wraps over the rounded die-cut edge like a real piece; side walls keep the board material
+ var bev=[],wall=[],e=dep-1e-5;
+ for(t=capEnd;t<n;t+=3){(P[t*3+2]>e&&P[t*3+5]>e&&P[t*3+8]>e?bev:wall).push(t)}
+ var order=[];top.concat(bev).forEach(function(t){order.push(t,t+1,t+2)});bot.forEach(function(t){order.push(t,t+1,t+2)});
+ wall.forEach(function(t){order.push(t,t+1,t+2)});
+ var p2=new Float32Array(n*3),n2=new Float32Array(n*3),uv=new Float32Array(n*2),uv1=new Float32Array(n*2),nTop=(top.length+bev.length)*3;
  for(i=0;i<n;i++){var s=order[i],x=P[s*3],y=P[s*3+1],z=P[s*3+2];
   p2.set([x,y,z],i*3);n2.set([N[s*3],N[s*3+1],N[s*3+2]],i*3);
   if(i<nTop||s<capEnd){uv[i*2]=x/W;uv[i*2+1]=1+y/H;uv1[i*2]=x;uv1[i*2+1]=.06} // caps (top uses photo, bottom samples backing board)
@@ -178,7 +182,7 @@ function build(tex){
  lx.putImageData(ld,0,0);
  var layerTex=new THREE.CanvasTexture(lc);layerTex.colorSpace=THREE.SRGBColorSpace;layerTex.channel=1;
  layerTex.wrapS=THREE.RepeatWrapping;layerTex.wrapT=THREE.ClampToEdgeWrapping;layerTex.repeat.set(2,1);layerTex.anisotropy=4;
- var sideMat=new THREE.MeshStandardMaterial({color:0xffffff,map:layerTex,vertexColors:true,roughness:.9,normalMap:nz.normal,normalScale:new THREE.Vector2(.45,.45)});
+ var sideMat=new THREE.MeshStandardMaterial({color:0xffffff,map:layerTex,vertexColors:true,roughness:.9});
  var r,c;
  for(r=0;r<ROWS-1;r++){hE[r]=[];for(c=0;c<COLS;c++)hE[r][c]={s:rnd(),e:edgeParams()}}
  for(r=0;r<ROWS;r++){vE[r]=[];for(c=0;c<COLS-1;c++)vE[r][c]={s:rnd(),e:edgeParams()}}
@@ -189,7 +193,7 @@ function build(tex){
   edge(sh,x,y,x+PW,y,T?-T.s:0,T&&T.e,true);edge(sh,x+PW,y,x+PW,y+PH,Rg?Rg.s:0,Rg&&Rg.e,false);
   edge(sh,x+PW,y+PH,x,y+PH,B?B.s:0,B&&B.e,false);edge(sh,x,y+PH,x,y,Lf?-Lf.s:0,Lf&&Lf.e,true);
   var dep=DEPTH*R(.96,1.04); // board thickness varies a little from piece to piece
-  var g=new THREE.ExtrudeGeometry(sh,{depth:dep,bevelEnabled:true,bevelThickness:BT,bevelSize:BS,bevelOffset:-BS,bevelSegments:2,curveSegments:10,steps:1});
+  var g=new THREE.ExtrudeGeometry(sh,{depth:dep,bevelEnabled:true,bevelThickness:BT,bevelSize:BS,bevelOffset:-BS,bevelSegments:2,curveSegments:7,steps:1});
   // dieCut first: it classifies top/bottom caps by winding in the flat shape plane and writes uv/uv1;
   // the warp below only moves vertices/tilts normals in place, so it keeps that order and grouping.
   g=dieCut(g,dep);
@@ -212,7 +216,8 @@ function build(tex){
   var br=R(.955,1.0),wm=R(-.012,.012),col=new Float32Array(pos.count*3),sb=R(.95,1.0),
    cap=g.groups[0],ce=cap.start+cap.count; // group 0 = top (photo) cap only; bottom cap + walls take the board shade
   for(i=0;i<pos.count;i++){var isCap=i>=cap.start&&i<ce,k3=i*3;
-   if(isCap){col[k3]=br*(1+wm);col[k3+1]=br;col[k3+2]=br*(1-wm)}else{col[k3]=col[k3+1]=col[k3+2]=sb}}
+   if(isCap){var rim=1+.22*Math.max(0,1-nrm.getY(i)); // worn, paler print where it rolls over the edge
+    col[k3]=br*(1+wm)*rim;col[k3+1]=br*rim;col[k3+2]=br*(1-wm)*rim}else{col[k3]=col[k3+1]=col[k3+2]=sb}}
   g.setAttribute('color',new THREE.BufferAttribute(col,3));
   var m=new THREE.Mesh(g,[capMat,sideMat]);
   var tgt=new THREE.Vector3(cx-W/2,0,-(cy+H/2));
