@@ -396,7 +396,7 @@ function frame(){
    var ground=p.locked?0:p.gi*.004+.01;
    p.vy-=78*dt;m.position.y+=p.vy*dt;
    if(m.position.y<=ground){var sp=-p.vy;m.position.y=ground;
-    if(sp>2.5){impact(p,Math.min(1,sp/19));p.vy=sp*.16}else p.vy=0}
+    if(sp>2.5){impact(p,Math.min(1,sp/19));p.vy=sp*(p.locked?.16:.07)}else p.vy=0} // loose card barely bounces
   }
   p.sqv+=(-p.sq*420-p.sqv*15)*dt;p.sq+=p.sqv*dt;
   m.scale.y=1+p.sq; // no grow-on-pickup: lifting toward the camera already enlarges it, like real card
