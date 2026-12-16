@@ -9,14 +9,15 @@ Guidance for Claude working in this repo (Leeuum/Visual-Cauldron).
 - `blank/`: the 3D jigsaw puzzle gate, live at **https://visualcauldron.com/blank/**. Solving it is meant to "enter the full site" (currently a blank placeholder). This is where most work happens.
   - `blank/index.html`: the whole puzzle in one ES-module file, no build step.
   - `blank/three.module.min.js`: three.js r170, self-hosted (the CDN isn't reachable from Claude's environment).
+  - `blank/feet.js`: the 12 foot-shaped piece outlines, generated offline by `tools/feet/` (see its README).
   - `blank/foot.jpg`: the puzzle photo (the user's own). `IMG_SRC` at the top of index.html points to it.
 
 ## How the puzzle works (blank/index.html)
 
-- Pieces: jigsaw `THREE.Shape`s (bezier tabs, per-edge random params shared by both neighbours) → `ExtrudeGeometry` with a small bevel → `dieCut()` regroups into the printed face (group 0, `capMat`) and the board edge/bottom (group 1, `sideMat` with a generated cardboard cross-section texture read via `uv1`).
+- Pieces: whole-foot outlines from `feet.js` (toe-to-toe pairs, toes interlaced; edge feet keep free toes; faint guide = outer outline) → `ExtrudeGeometry` with a small bevel → `dieCut()` regroups into the printed face (group 0, `capMat`) and the board edge/bottom (group 1, `sideMat` with a generated cardboard cross-section texture read via `uv1`).
 - Realism is built **once at load**: per-piece warp, thickness/tint variation, worn rims via vertex colours, procedural linen normal/roughness maps, photo upscale + gentle sharpen + print grade (`crispen()`).
 - Lighting: HemisphereLight fill + one warm DirectionalLight with a 512px PCFSoft shadow onto a `ShadowMaterial` ground; ACES tone mapping; white background.
-- Physics: position-based push-apart collisions (from the user's Verletoy repo) using disc clusters per piece (body + corners + measured tab discs). Held pieces are lifted (`HOLD`) and pass over others; locked pieces are static. Gravity, landing squash, slam + soft thud on snap, win ripple.
+- Physics: position-based push-apart collisions (from the user's Verletoy repo) using precomputed inscribed-disc clusters per piece. Held pieces are lifted (`HOLD`) and pass over others; locked pieces are static. Gravity, landing squash, slam + soft thud on snap, win ripple.
 - Camera: heavy-drag orbit (dead zone, low sensitivity), pinch/wheel zoom.
 - `?debug` exposes `window.__puz` (pieces, camera, drag, `setView(az, el)`) for scripted tests.
 

@@ -8,8 +8,9 @@ canvas{position:fixed;left:0;top:0;width:100%;height:100%;touch-action:none;disp
 </style></head><body>
 <script type="module">
 import * as THREE from './three.module.min.js';
+import FEET from './feet.js';
 var IMG_SRC='foot.jpg';            // swap this file for any picture
-var COLS=4,ROWS=3,DEPTH=.14,HOLD=.9,LNS=+(new URLSearchParams(location.search).get('lns')||.15);
+var DEPTH=.14,HOLD=.9,LNS=+(new URLSearchParams(location.search).get('lns')||.15);
 
 var renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
@@ -42,32 +43,11 @@ var sun=new THREE.DirectionalLight(0xfff6ec,1.75);sun.position.copy(KEY);sun.cas
 var sc=sun.shadow.camera;sc.left=-16;sc.right=16;sc.top=16;sc.bottom=-16;sc.near=1;sc.far=50;sun.shadow.bias=-.0005;sun.shadow.normalBias=.02;sun.shadow.radius=6;scene.add(sun);
 var ground=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.ShadowMaterial({color:0x1c2230,opacity:.26}));ground.rotation.x=-Math.PI/2;ground.position.y=-.002;ground.receiveShadow=true;scene.add(ground);
 
-var W,H,PW,PH,T,pieces=[],hE=[],vE=[],az=0,el=.95,dist=23,
+var W,H,PW,PH,pieces=[],az=0,el=.95,dist=23,
  ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),-HOLD),
  pointers={},orbitMove=0,taz=0,tel=.95,winPending=false,drag=null,orbit=null,pinch=0,won=false,winT=0,idle=true,fade=false;
-function rnd(){return Math.random()<.5?1:-1}
 
-// Foot-shaped cuts. Rows are separated by a "toe line" (five rounded toes, big toe at one end, flipped at random),
-// columns by an arched "side" curve (a few sine bends). Both neighbours walk the same shared curve, so the
-// pieces tile exactly, like feet nested toe-to-heel. Every edge gets its own random sizes, so no two pieces match.
 function R(a,b){return a+Math.random()*(b-a)}
-var TOES=[[.2,.13,.27],[.44,.075,.21],[.62,.07,.185],[.775,.062,.16],[.9,.055,.13]]; // centre, half width, height (edge-length units)
-function edgeParams(kind){
- if(kind==='toes'){var t=TOES.map(function(q){return[q[0]+R(-.008,.008),q[1]*R(.92,1.05),q[2]*R(.9,1.15)]});
-  return{kind:kind,t:t,flip:Math.random()<.5,N:80,p:R(2.2,2.8),base:R(-.012,.012)}}
- return{kind:kind,A:[R(.05,.1)*rnd(),R(.02,.05)*rnd(),R(0,.03)*rnd()],N:28};
-}
-function prof(e,a){
- if(e.kind==='toes'){if(e.flip)a=1-a;var b=e.base*Math.sin(Math.PI*a);
-  for(var i=0;i<5;i++){var q=e.t[i],u=Math.abs(a-q[0])/q[1];if(u<1)b+=q[2]*Math.pow(1-Math.pow(u,e.p),1/e.p)}return b}
- return e.A[0]*Math.sin(Math.PI*a)+e.A[1]*Math.sin(2*Math.PI*a)+e.A[2]*Math.sin(3*Math.PI*a);
-}
-function edge(sh,x0,y0,x1,y1,s,e,rev){
- if(!s){sh.lineTo(x1,-y1);return}
- var dx=x1-x0,dy=y1-y0,nx=dy*s,ny=-dx*s,N=e.N,i;
- for(i=1;i<N;i++){var t=i/N,b=prof(e,rev?1-t:t);sh.lineTo(x0+dx*t+nx*b,-(y0+dy*t+ny*b))}
- sh.lineTo(x1,-y1);
-}
 // Procedural surface detail: tileable fractal value noise -> height -> normal map (+ roughness map)
 function makeNoiseMaps(size){
  var SZ=size,oct=[{f:8,a:1},{f:16,a:.55},{f:32,a:.3},{f:64,a:.18}],h=new Float32Array(SZ*SZ),tot=0;
@@ -173,8 +153,8 @@ function crispen(tex){
 function build(tex){
  tex=crispen(tex);
  var ar=tex.image.width/tex.image.height;
- if(ar<1){COLS=3;ROWS=4;H=11;W=H*ar}else{W=11;H=W/ar}
- PW=W/COLS;PH=H/ROWS;dist=23*Math.max(1,H/8);
+ if(ar<1){H=11;W=H*ar}else{W=11;H=W/ar}
+ var KS=W/FEET.W,ma=0;FEET.pieces.forEach(function(q){ma+=q.a/FEET.pieces.length});PW=PH=Math.sqrt(ma)*KS*.9;dist=23*Math.max(1,H/8);
  tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
  var nz=makeNoiseMaps(256);                          // fine fibre noise for the board edge only
  var lin=makeLinenMaps(256,32),TILE=1.45;            // linen emboss of the printed face: 32 threads per 1.45 units
@@ -200,28 +180,16 @@ function build(tex){
  var layerTex=new THREE.CanvasTexture(lc);layerTex.colorSpace=THREE.SRGBColorSpace;layerTex.channel=1;
  layerTex.wrapS=THREE.RepeatWrapping;layerTex.wrapT=THREE.ClampToEdgeWrapping;layerTex.repeat.set(2,1);layerTex.anisotropy=4;
  var sideMat=new THREE.MeshStandardMaterial({color:0xffffff,map:layerTex,vertexColors:true,roughness:1});
- var r,c;
- for(r=0;r<ROWS-1;r++){hE[r]=[];for(c=0;c<COLS;c++)hE[r][c]={s:-1,e:edgeParams('toes')}}
- for(r=0;r<ROWS;r++){vE[r]=[];for(c=0;c<COLS-1;c++)vE[r][c]={s:rnd(),e:edgeParams('side')}}
- for(r=0;r<ROWS;r++)for(c=0;c<COLS;c++){
-  var x=c*PW,y=r*PH;
-  var T=r?hE[r-1][c]:null,B=r<ROWS-1?hE[r][c]:null,Lf=c?vE[r][c-1]:null,Rg=c<COLS-1?vE[r][c]:null;
-  var sh=new THREE.Shape();sh.moveTo(x,-y);
-  edge(sh,x,y,x+PW,y,T?-T.s:0,T&&T.e,true);edge(sh,x+PW,y,x+PW,y+PH,Rg?Rg.s:0,Rg&&Rg.e,false);
-  edge(sh,x+PW,y+PH,x,y+PH,B?B.s:0,B&&B.e,false);edge(sh,x,y+PH,x,y,Lf?-Lf.s:0,Lf&&Lf.e,true);
-  // tab discs for collisions: runs of outline points that poke past the body rectangle (one disc per toe / bulge)
-  var tabC=[],op=sh.getPoints(4),ex=.04*Math.min(PW,PH),runs=[],cur=null,cs=-2;
-  op.forEach(function(v){var lx=v.x-(x+PW/2),lz=-(v.y+(y+PH/2)),sd=lx>PW/2+ex?0:lx<-PW/2-ex?1:lz>PH/2+ex?2:lz<-PH/2-ex?3:-1; // y flip: shape y = -image y
-   if(sd<0){cur=null;cs=-2;return}if(sd!==cs||!cur){cur=[];runs.push(cur);cs=sd}cur.push([lx,lz])});
-  runs.forEach(function(t){if(t.length<3)return;var mx=0,mz=0,rr=0;t.forEach(function(q){mx+=q[0];mz+=q[1]});mx/=t.length;mz/=t.length;
-   t.forEach(function(q){rr=Math.max(rr,Math.hypot(q[0]-mx,q[1]-mz))});tabC.push([mx,mz,rr*.8])});
+ FEET.pieces.forEach(function(F){
+  var sh=new THREE.Shape();F.p.forEach(function(q,i){var X=q[0]*KS,Y=-q[1]*KS;i?sh.lineTo(X,Y):sh.moveTo(X,Y)});
+  var cx=F.c[0]*KS,cy=-F.c[1]*KS,r=Math.min(3,Math.floor(F.c[1]/FEET.H*4)),c=Math.min(2,Math.floor(F.c[0]/FEET.W*3));
+  var circ=F.d.map(function(d){return[d[0]*KS,d[1]*KS,d[2]*KS]}); // collision discs, local x/z
   var dep=DEPTH*R(.96,1.04); // board thickness varies a little from piece to piece
   var g=new THREE.ExtrudeGeometry(sh,{depth:dep,bevelEnabled:true,bevelThickness:BT,bevelSize:BS,bevelOffset:-BS,bevelSegments:2,curveSegments:7,steps:1});
   // dieCut first: it classifies top/bottom caps by winding in the flat shape plane and writes uv/uv1;
   // the warp below only moves vertices/tilts normals in place, so it keeps that order and grouping.
   g=dieCut(g,dep);
   var pos=g.attributes.position,nrm=g.attributes.normal,i;
-  var cx=x+PW/2,cy=-(y+PH/2);
   g.translate(-cx,-cy,BT);g.rotateX(-Math.PI/2); // lay flat on the table: extrude goes up
   // Slight warp (die-cut cardboard is never perfectly flat): quadratic bow/saddle, ~0.5% of piece size.
   // Applied once; cap normals are set from the analytic surface so shading is smooth (the gradient
@@ -245,11 +213,15 @@ function build(tex){
   g.setAttribute('color',new THREE.BufferAttribute(col,3));
   var m=new THREE.Mesh(g,[capMat,sideMat]);
   var tgt=new THREE.Vector3(cx-W/2,0,-(cy+H/2));
-  var p={tabC:tabC,mesh:m,target:tgt,goal:new THREE.Vector3(),locked:false,hold:false,pop:0,r:r,c:c,fall:true};
+  var p={circ:circ,mesh:m,target:tgt,goal:new THREE.Vector3(),locked:false,hold:false,pop:0,r:r,c:c,fall:true};
   m.userData.p=p;m.castShadow=true;scene.add(m);pieces.push(p);
- }
- var pts=[[-W/2,-H/2],[W/2,-H/2],[W/2,H/2],[-W/2,H/2]].map(function(a){return new THREE.Vector3(a[0],.01,a[1])});
- scene.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0xdcdcdc})));
+ });
+ // faint guide: the outer outline of the finished cluster (piece edges no other piece lies beyond)
+ function inside(P,x,y){for(var c=false,i=0,j=P.length-1;i<P.length;j=i++)if((P[i][1]>y)!=(P[j][1]>y)&&x<(P[j][0]-P[i][0])*(y-P[i][1])/(P[j][1]-P[i][1])+P[i][0])c=!c;return c}
+ var seg=[];FEET.pieces.forEach(function(F,k){var P=F.p,n=P.length,i;
+  for(i=0;i<n;i++){var a=P[i],b=P[(i+1)%n],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1,ox=mx-dy/l*.06,oy=my+dx/l*.06;if(inside(P,ox,oy)){ox=mx+dy/l*.06;oy=my-dx/l*.06}
+   if(!FEET.pieces.some(function(G,j){return j!==k&&inside(G.p,ox,oy)}))seg.push(new THREE.Vector3(a[0]*KS-W/2,.01,a[1]*KS-H/2),new THREE.Vector3(b[0]*KS-W/2,.01,b[1]*KS-H/2))}});
+ scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(seg),new THREE.LineBasicMaterial({color:0xdcdcdc})));
  scatter();resize();
 }
 function scatter(){
@@ -315,17 +287,9 @@ cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 // apart along the line between their centres, relaxed over a few passes per frame.
 // A held piece is lifted and passes over the others; snapped pieces are static.
 var RESP=.5,PASSES=4;
-// Each piece is a cluster of discs: one big centre disc plus four quadrant discs that reach into the
-// corners, rotated with the piece. Sized so that assembled neighbours never touch each other.
-var CIRC=null;
-function circles(){
- var m=Math.min(PW,PH);
- var cr=.31*m;CIRC=[[0,0,.5*m],[-PW/4,-PH/4,cr],[PW/4,-PH/4,cr],[-PW/4,PH/4,cr],[PW/4,PH/4,cr]];
-}
+// Each piece is a cluster of discs (largest inscribed circles along the foot, precomputed in feet.js), rotated with the piece.
 function collide(){
- if(!CIRC)circles();
  var n=pieces.length;
- pieces.forEach(function(q){if(!q.circ)q.circ=CIRC.concat(q.tabC||[])});
  for(var pass=0;pass<PASSES;pass++)for(var i=0;i<n;i++)for(var j=i+1;j<n;j++){
   var a=pieces[i],b=pieces[j];
   if(a.hold||b.hold||(a.locked&&b.locked))continue; // a held piece is lifted: it passes over the others
