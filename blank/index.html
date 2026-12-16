@@ -216,6 +216,13 @@ function build(tex){
   var sh=new THREE.Shape();sh.moveTo(x,-y);
   edge(sh,x,y,x+PW,y,T?-T.s:0,T&&T.e,true);edge(sh,x+PW,y,x+PW,y+PH,Rg?Rg.s:0,Rg&&Rg.e,false);
   edge(sh,x+PW,y+PH,x,y+PH,B?B.s:0,B&&B.e,false);edge(sh,x,y+PH,x,y,Lf?-Lf.s:0,Lf&&Lf.e,true);
+  // tab discs for collisions: outline points that poke past the body rectangle, grouped by side
+  var tabs=[[],[],[],[]],op=sh.getPoints(6),ex=.06*Math.min(PW,PH);
+  op.forEach(function(v){var lx=v.x-(x+PW/2),lz=v.y+(y+PH/2); // local x, local z (z = -shapeY about centre)
+   lz=-lz;if(lx>PW/2+ex)tabs[0].push([lx,lz]);else if(lx<-PW/2-ex)tabs[1].push([lx,lz]);
+   else if(lz>PH/2+ex)tabs[2].push([lx,lz]);else if(lz<-PH/2-ex)tabs[3].push([lx,lz])});
+  var tabC=[];tabs.forEach(function(t){if(!t.length)return;var mx=0,mz=0,rr=0;t.forEach(function(q){mx+=q[0];mz+=q[1]});mx/=t.length;mz/=t.length;
+   t.forEach(function(q){rr=Math.max(rr,Math.hypot(q[0]-mx,q[1]-mz))});tabC.push([mx,mz,rr*.8])});
   var dep=DEPTH*R(.96,1.04); // board thickness varies a little from piece to piece
   var g=new THREE.ExtrudeGeometry(sh,{depth:dep,bevelEnabled:true,bevelThickness:BT,bevelSize:BS,bevelOffset:-BS,bevelSegments:2,curveSegments:7,steps:1});
   // dieCut first: it classifies top/bottom caps by winding in the flat shape plane and writes uv/uv1;
@@ -246,7 +253,7 @@ function build(tex){
   g.setAttribute('color',new THREE.BufferAttribute(col,3));
   var m=new THREE.Mesh(g,[capMat,sideMat]);
   var tgt=new THREE.Vector3(cx-W/2,0,-(cy+H/2));
-  var p={mesh:m,target:tgt,goal:new THREE.Vector3(),locked:false,hold:false,pop:0,r:r,c:c,fall:true};
+  var p={tabC:tabC,mesh:m,target:tgt,goal:new THREE.Vector3(),locked:false,hold:false,pop:0,r:r,c:c,fall:true};
   m.userData.p=p;m.castShadow=true;scene.add(m);pieces.push(p);
  }
  var pts=[[-W/2,-H/2],[W/2,-H/2],[W/2,H/2],[-W/2,H/2]].map(function(a){return new THREE.Vector3(a[0],.01,a[1])});
@@ -321,19 +328,20 @@ var RESP=.5,PASSES=4;
 var CIRC=null;
 function circles(){
  var m=Math.min(PW,PH);
- CIRC=[[0,0,.5*m],[-PW/4,-PH/4,.25*m],[PW/4,-PH/4,.25*m],[-PW/4,PH/4,.25*m],[PW/4,PH/4,.25*m]];
+ var cr=.31*m;CIRC=[[0,0,.5*m],[-PW/4,-PH/4,cr],[PW/4,-PH/4,cr],[-PW/4,PH/4,cr],[PW/4,PH/4,cr]];
 }
 function collide(){
  if(!CIRC)circles();
- var n=pieces.length,C=CIRC.length;
+ var n=pieces.length;
+ pieces.forEach(function(q){if(!q.circ)q.circ=CIRC.concat(q.tabC||[])});
  for(var pass=0;pass<PASSES;pass++)for(var i=0;i<n;i++)for(var j=i+1;j<n;j++){
   var a=pieces[i],b=pieces[j];
   if((a.locked||a.hold)&&(b.locked||b.hold))continue;
   var ddx=b.goal.x-a.goal.x,ddz=b.goal.z-a.goal.z;
   if(ddx*ddx+ddz*ddz>(PW+PH)*(PW+PH))continue; // too far apart to touch
   var ra=a.mesh.rotation.y,rb=b.mesh.rotation.y,ca=Math.cos(ra),sa=Math.sin(ra),cb=Math.cos(rb),sb=Math.sin(rb),px=0,pz=0;
-  for(var u=0;u<C;u++){var A=CIRC[u],ax=a.goal.x+A[0]*ca+A[1]*sa,az=a.goal.z-A[0]*sa+A[1]*ca;
-   for(var v=0;v<C;v++){var B=CIRC[v],bx=b.goal.x+B[0]*cb+B[1]*sb,bz=b.goal.z-B[0]*sb+B[1]*cb;
+  var CA=a.circ,CB=b.circ;for(var u=0;u<CA.length;u++){var A=CA[u],ax=a.goal.x+A[0]*ca+A[1]*sa,az=a.goal.z-A[0]*sa+A[1]*ca;
+   for(var v=0;v<CB.length;v++){var B=CB[v],bx=b.goal.x+B[0]*cb+B[1]*sb,bz=b.goal.z-B[0]*sb+B[1]*cb;
     var dx=bx-ax,dz=bz-az,q=dx*dx+dz*dz,D=A[2]+B[2];
     if(q>=D*D)continue;
     if(q<1e-8){dx=Math.random()-.5;dz=Math.random()-.5;q=dx*dx+dz*dz}
