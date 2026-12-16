@@ -39,7 +39,8 @@ function edge(sh,x0,y0,x1,y1,s){
 }
 function build(tex){
  var ar=tex.image.width/tex.image.height;
- W=11;H=W/ar;PW=W/COLS;PH=H/ROWS;
+ if(ar<1){COLS=3;ROWS=4;H=11;W=H*ar}else{W=11;H=W/ar}
+ PW=W/COLS;PH=H/ROWS;dist=23*Math.max(1,H/8);
  tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
  var capMat=new THREE.MeshStandardMaterial({map:tex,roughness:.5,metalness:0});
  var sideMat=new THREE.MeshStandardMaterial({color:0x2a2a30,roughness:.8});
