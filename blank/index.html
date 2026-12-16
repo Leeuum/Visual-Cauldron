@@ -37,8 +37,8 @@ function studioEnv(){
  var t=new THREE.CanvasTexture(c);t.mapping=THREE.EquirectangularReflectionMapping;t.colorSpace=THREE.SRGBColorSpace;
  var pm=new THREE.PMREMGenerator(renderer),rt=pm.fromEquirectangular(t);pm.dispose();t.dispose();return rt.texture;
 }
-scene.add(new THREE.HemisphereLight(0xfffaf2,0xb9b2a8,1.35));
-var sun=new THREE.DirectionalLight(0xfff6ec,1.45);sun.position.copy(KEY);sun.castShadow=true;sun.shadow.mapSize.set(512,512);
+scene.add(new THREE.HemisphereLight(0xfffaf2,0xb9b2a8,1.15));
+var sun=new THREE.DirectionalLight(0xfff6ec,1.75);sun.position.copy(KEY);sun.castShadow=true;sun.shadow.mapSize.set(512,512);
 var sc=sun.shadow.camera;sc.left=-16;sc.right=16;sc.top=16;sc.bottom=-16;sc.near=1;sc.far=50;sun.shadow.bias=-.0005;sun.shadow.normalBias=.02;sun.shadow.radius=6;scene.add(sun);
 var ground=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.ShadowMaterial({color:0x1c2230,opacity:.26}));ground.rotation.x=-Math.PI/2;ground.position.y=-.002;ground.receiveShadow=true;scene.add(ground);
 
