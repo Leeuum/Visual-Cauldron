@@ -37,13 +37,39 @@ function edge(sh,x0,y0,x1,y1,s){
  sh.bezierCurveTo(q[7][0],q[7][1],q[8][0],q[8][1],q[9][0],q[9][1]);
  sh.lineTo(x1,-y1);
 }
+// Procedural surface detail: tileable fractal value noise -> height -> normal map (+ roughness map)
+function makeNoiseMaps(size){
+ var SZ=size,oct=[{f:8,a:1},{f:16,a:.55},{f:32,a:.3},{f:64,a:.18}],h=new Float32Array(SZ*SZ),tot=0;
+ oct.forEach(function(o){
+  var n=o.f,lat=new Float32Array(n*n),i;for(i=0;i<lat.length;i++)lat[i]=Math.random();
+  tot+=o.a;
+  for(var y=0;y<SZ;y++){var fy=y/SZ*n,y0=Math.floor(fy),ty=fy-y0;ty=ty*ty*(3-2*ty);var y1=(y0+1)%n;y0%=n;
+   for(var x=0;x<SZ;x++){var fx=x/SZ*n,x0=Math.floor(fx),tx=fx-x0;tx=tx*tx*(3-2*tx);var x1=(x0+1)%n;x0%=n;
+    var a=lat[y0*n+x0],b=lat[y0*n+x1],c=lat[y1*n+x0],d=lat[y1*n+x1];
+    h[y*SZ+x]+=o.a*((a+(b-a)*tx)*(1-ty)+(c+(d-c)*tx)*ty);}}
+ });
+ for(var i=0;i<h.length;i++)h[i]/=tot;
+ var nc=document.createElement('canvas'),rc=document.createElement('canvas');nc.width=nc.height=rc.width=rc.height=SZ;
+ var nx=nc.getContext('2d'),rx=rc.getContext('2d'),nd=nx.createImageData(SZ,SZ),rd=rx.createImageData(SZ,SZ),STR=7;
+ for(var y=0;y<SZ;y++)for(var x=0;x<SZ;x++){
+  var l=h[y*SZ+(x+SZ-1)%SZ],r=h[y*SZ+(x+1)%SZ],u=h[((y+SZ-1)%SZ)*SZ+x],dn=h[((y+1)%SZ)*SZ+x];
+  var gx=(l-r)*STR,gy=(dn-u)*STR,len=Math.sqrt(gx*gx+gy*gy+1),k=(y*SZ+x)*4;
+  nd.data[k]=(gx/len*.5+.5)*255;nd.data[k+1]=(gy/len*.5+.5)*255;nd.data[k+2]=(1/len*.5+.5)*255;nd.data[k+3]=255;
+  var rv=150+(h[y*SZ+x]-.5)*160;rd.data[k]=rd.data[k+1]=rd.data[k+2]=Math.max(0,Math.min(255,rv));rd.data[k+3]=255;
+ }
+ nx.putImageData(nd,0,0);rx.putImageData(rd,0,0);
+ function tx(c){var t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,3);t.anisotropy=4;return t}
+ var nm=tx(nc),rm=tx(rc);return{normal:nm,rough:rm};
+}
 function build(tex){
  var ar=tex.image.width/tex.image.height;
  if(ar<1){COLS=3;ROWS=4;H=11;W=H*ar}else{W=11;H=W/ar}
  PW=W/COLS;PH=H/ROWS;dist=23*Math.max(1,H/8);
  tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
- var capMat=new THREE.MeshStandardMaterial({map:tex,roughness:.5,metalness:0});
- var sideMat=new THREE.MeshStandardMaterial({color:0x2a2a30,roughness:.8});
+ var nz=makeNoiseMaps(512);
+ var capMat=new THREE.MeshPhysicalMaterial({map:tex,roughness:.8,roughnessMap:nz.rough,metalness:0,
+  normalMap:nz.normal,normalScale:new THREE.Vector2(.55,.55),clearcoat:.45,clearcoatRoughness:.32,sheen:.4,sheenRoughness:.5,sheenColor:new THREE.Color(0x9fb4ff)});
+ var sideMat=new THREE.MeshPhysicalMaterial({color:0x2a2a30,roughness:.65,normalMap:nz.normal,normalScale:new THREE.Vector2(.9,.9),clearcoat:.2,clearcoatRoughness:.4});
  var r,c;
  for(r=0;r<ROWS-1;r++){hE[r]=[];for(c=0;c<COLS;c++)hE[r][c]=rnd()}
  for(r=0;r<ROWS;r++){vE[r]=[];for(c=0;c<COLS-1;c++)vE[r][c]=rnd()}
