@@ -321,7 +321,7 @@ cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 // Collisions: the position-based push-apart from Verletoy's collide() (verlet-mobile.js),
 // reduced to a handful of discs lying on the table (x/z). Overlapping pieces are nudged
 // apart along the line between their centres, relaxed over a few passes per frame.
-// A held piece pushes others but isn't pushed; snapped pieces are static.
+// A held piece is lifted and passes over the others; snapped pieces are static.
 var RESP=.5,PASSES=4;
 // Each piece is a cluster of discs: one big centre disc plus four quadrant discs that reach into the
 // corners, rotated with the piece. Sized so that assembled neighbours never touch each other.
@@ -336,7 +336,7 @@ function collide(){
  pieces.forEach(function(q){if(!q.circ)q.circ=CIRC.concat(q.tabC||[])});
  for(var pass=0;pass<PASSES;pass++)for(var i=0;i<n;i++)for(var j=i+1;j<n;j++){
   var a=pieces[i],b=pieces[j];
-  if((a.locked||a.hold)&&(b.locked||b.hold))continue;
+  if(a.hold||b.hold||(a.locked&&b.locked))continue; // a held piece is lifted: it passes over the others
   var ddx=b.goal.x-a.goal.x,ddz=b.goal.z-a.goal.z;
   if(ddx*ddx+ddz*ddz>(PW+PH)*(PW+PH))continue; // too far apart to touch
   var ra=a.mesh.rotation.y,rb=b.mesh.rotation.y,ca=Math.cos(ra),sa=Math.sin(ra),cb=Math.cos(rb),sb=Math.sin(rb),px=0,pz=0;
