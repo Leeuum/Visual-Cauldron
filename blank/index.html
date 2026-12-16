@@ -195,8 +195,8 @@ function build(tex){
  function band(v0,v1,col){lx.fillStyle=col;lx.fillRect(0,Math.round((1-v1)*128),256,Math.round((v1-v0)*128)+1)}
  band(0,.14,'#c4c6c7');      // bottom cap: plain grey backing board (sampled at v=.06)
  band(.14,.2,'#c2c1bb');      // backing paper layer at the bottom of the wall
- band(.2,.87,'#a9afb4');      // pressed chipboard core (blue-grey)
- band(.87,.885,'#8e949a');    // glue line under the print paper
+ band(.2,.87,'#b3aea5');      // pressed chipboard core (blue-grey)
+ band(.87,.885,'#958f86');    // glue line under the print paper
  band(.885,.93,'#f1eee7');    // print paper
  band(.93,1,'#dcd6cc');       // die-crushed, slightly worn top rim (bevel)
  var ld=lx.getImageData(0,0,256,128),dd=ld.data;
