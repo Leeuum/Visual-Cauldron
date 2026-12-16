@@ -154,7 +154,28 @@ function dieCut(g,dep){ // dep: this piece's board thickness (varies per piece)
  o.setAttribute('uv',new THREE.BufferAttribute(uv,2));o.setAttribute('uv1',new THREE.BufferAttribute(uv1,2));
  o.addGroup(0,nTop,0);o.addGroup(nTop,n-nTop,1);g.dispose();return o;
 }
+// One-time print cleanup for small photos: upscale (smooth) to ~1024px on the long side, then an
+// unsharp mask so the print looks crisp instead of a blurry magnified JPEG. No per-frame cost.
+function crispen(tex){
+ var im=tex.image,w=im.width,h=im.height,sc=Math.min(4,1024/Math.max(w,h));
+ if(sc<=1.05)return tex;
+ var W2=Math.round(w*sc),H2=Math.round(h*sc),c=document.createElement('canvas');c.width=W2;c.height=H2;
+ var x=c.getContext('2d');x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(im,0,0,W2,H2);
+ var src=x.getImageData(0,0,W2,H2),d=src.data,o=new Uint8ClampedArray(d.length),AM=.7,r=Math.max(1,Math.round(sc*.6));
+ // box blur (separable) of radius r, then out = in + AM*(in - blur)
+ var tmp=new Float32Array(d.length),bl=new Float32Array(d.length),X,Y,k,ch;
+ for(Y=0;Y<H2;Y++)for(ch=0;ch<3;ch++){var acc=0,n=0;
+  for(X=-r;X<W2;X++){var add=X+r<W2?d[(Y*W2+X+r)*4+ch]:null,rem=X-r-1>=0?d[(Y*W2+X-r-1)*4+ch]:null;
+   if(add!==null){acc+=add;n++}if(rem!==null){acc-=rem;n--}if(X>=0)tmp[(Y*W2+X)*4+ch]=acc/n}}
+ for(X=0;X<W2;X++)for(ch=0;ch<3;ch++){var acc2=0,n2=0;
+  for(Y=-r;Y<H2;Y++){var ad=Y+r<H2?tmp[((Y+r)*W2+X)*4+ch]:null,rm=Y-r-1>=0?tmp[((Y-r-1)*W2+X)*4+ch]:null;
+   if(ad!==null){acc2+=ad;n2++}if(rm!==null){acc2-=rm;n2--}if(Y>=0)bl[(Y*W2+X)*4+ch]=acc2/n2}}
+ for(k=0;k<d.length;k+=4){for(ch=0;ch<3;ch++)o[k+ch]=d[k+ch]+AM*(d[k+ch]-bl[k+ch]);o[k+3]=255}
+ x.putImageData(new ImageData(o,W2,H2),0,0);
+ var t=new THREE.CanvasTexture(c);return t;
+}
 function build(tex){
+ tex=crispen(tex);
  var ar=tex.image.width/tex.image.height;
  if(ar<1){COLS=3;ROWS=4;H=11;W=H*ar}else{W=11;H=W/ar}
  PW=W/COLS;PH=H/ROWS;dist=23*Math.max(1,H/8);
