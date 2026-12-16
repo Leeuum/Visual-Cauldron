@@ -399,8 +399,7 @@ function frame(){
     if(sp>2.5){impact(p,Math.min(1,sp/19));p.vy=sp*.16}else p.vy=0}
   }
   p.sqv+=(-p.sq*420-p.sqv*15)*dt;p.sq+=p.sqv*dt;
-  var s=p.hold?1.06:1;
-  m.scale.x+=(s-m.scale.x)*k;m.scale.z=m.scale.x;m.scale.y=m.scale.x*(1+p.sq);
+  m.scale.y=1+p.sq; // no grow-on-pickup: lifting toward the camera already enlarges it, like real card
   var ty=p.locked?(p.lr||0):p.hold?0:p.ry;m.rotation.y+=(ty-m.rotation.y)*k;
   // small tilt toward travel while held
   var tx=p.hold?(p.goal.z-m.position.z)*.12:0,tz=p.hold?-(p.goal.x-m.position.x)*.12:0;
