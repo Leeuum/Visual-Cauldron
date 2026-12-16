@@ -120,11 +120,32 @@ function up(e){
 }
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 
+// Collisions: the position-based push-apart from Verletoy's collide() (verlet-mobile.js),
+// reduced to a handful of discs lying on the table (x/z). Overlapping pieces are nudged
+// apart along the line between their centres, relaxed over a few passes per frame.
+// A held piece pushes others but isn't pushed; snapped pieces are static.
+var RESP=.5,PASSES=4;
+function collide(){
+ var R=Math.min(PW,PH)*.5,D=2*R,DS=D*D,n=pieces.length;
+ for(var pass=0;pass<PASSES;pass++)for(var i=0;i<n;i++)for(var j=i+1;j<n;j++){
+  var a=pieces[i],b=pieces[j];
+  if((a.locked||a.hold)&&(b.locked||b.hold))continue;
+  var dx=b.goal.x-a.goal.x,dz=b.goal.z-a.goal.z,q=dx*dx+dz*dz;
+  if(q>=DS)continue;
+  if(q<1e-8){dx=Math.random()-.5;dz=Math.random()-.5;q=dx*dx+dz*dz}
+  var dist=Math.sqrt(q),push=(D-dist)/dist*RESP;
+  var wa=(a.locked||a.hold)?0:1,wb=(b.locked||b.hold)?0:1,t=wa+wb;
+  if(t===2){wa=wb=.5}else{wa=wa/t;wb=wb/t}
+  a.goal.x-=dx*push*2*wa;a.goal.z-=dz*push*2*wa;
+  b.goal.x+=dx*push*2*wb;b.goal.z+=dz*push*2*wb;
+ }
+}
 var clock=new THREE.Clock();
 function frame(){
  requestAnimationFrame(frame);
  var dt=Math.min(clock.getDelta(),.05),k=1-Math.pow(.0008,dt);
  if(idle)az+=dt*.1;
+ if(!won&&pieces.length)collide();
  pieces.forEach(function(p){
   var m=p.mesh,gy=p.goal.y;
   if(won)gy=Math.max(0,Math.sin(winT*3-(p.c+p.r)*.6))*1.8*Math.min(1,winT);
