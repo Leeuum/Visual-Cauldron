@@ -170,7 +170,10 @@ function crispen(tex){
  for(X=0;X<W2;X++)for(ch=0;ch<3;ch++){var acc2=0,n2=0;
   for(Y=-r;Y<H2;Y++){var ad=Y+r<H2?tmp[((Y+r)*W2+X)*4+ch]:null,rm=Y-r-1>=0?tmp[((Y-r-1)*W2+X)*4+ch]:null;
    if(ad!==null){acc2+=ad;n2++}if(rm!==null){acc2-=rm;n2--}if(Y>=0)bl[(Y*W2+X)*4+ch]=acc2/n2}}
- for(k=0;k<d.length;k+=4){for(ch=0;ch<3;ch++)o[k+ch]=d[k+ch]+AM*(d[k+ch]-bl[k+ch]);o[k+3]=255}
+ // print grade: ink on matte card is a touch less saturated, blacks lifted, paper white just under pure white, faint grain
+ for(k=0;k<d.length;k+=4){var sv=[0,0,0];for(ch=0;ch<3;ch++)sv[ch]=d[k+ch]+AM*(d[k+ch]-bl[k+ch]);
+  var lu=.299*sv[0]+.587*sv[1]+.114*sv[2],gr=(Math.random()-.5)*5;
+  for(ch=0;ch<3;ch++)o[k+ch]=10+(lu+(sv[ch]-lu)*.9)*.95+gr;o[k+3]=255}
  x.putImageData(new ImageData(o,W2,H2),0,0);
  var t=new THREE.CanvasTexture(c);return t;
 }
