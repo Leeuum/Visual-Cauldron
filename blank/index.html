@@ -20,7 +20,7 @@ var cv=renderer.domElement,scene=new THREE.Scene();
 var camera=new THREE.PerspectiveCamera(40,1,.1,200);
 // Tiny procedural "white photo studio" equirect (softbox + window + bounce from a white table), prefiltered ONCE by PMREM.
 // Replaces the hemisphere + fill lights: image-based ambient + soft reflections for one cubeUV lookup per fragment.
-var KEY=new THREE.Vector3(-9,12,-6); // big window/softbox: upper-left, slightly behind -> shadows fall toward the viewer
+var KEY=new THREE.Vector3(-10,9,-7); // big window/softbox: upper-left, slightly behind -> shadows fall toward the viewer
 function studioEnv(){
  var c=document.createElement('canvas'),EW=256,EH=128;c.width=EW;c.height=EH;var g=c.getContext('2d');
  var gr=g.createLinearGradient(0,0,0,EH); // sky(top) -> walls -> white table bounce (bottom)
