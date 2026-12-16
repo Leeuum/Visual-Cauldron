@@ -9,7 +9,7 @@ canvas{position:fixed;left:0;top:0;width:100%;height:100%;touch-action:none;disp
 <script type="module">
 import * as THREE from './three.module.min.js';
 var IMG_SRC='foot.jpg';            // swap this file for any picture
-var COLS=4,ROWS=3,DEPTH=.14,HOLD=.9,LNS=+(new URLSearchParams(location.search).get('lns')||.22);
+var COLS=4,ROWS=3,DEPTH=.14,HOLD=.9,LNS=+(new URLSearchParams(location.search).get('lns')||.15);
 
 var renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
@@ -117,7 +117,7 @@ function makeLinenMaps(SZ,N){
   var l=h[y*SZ+(x+SZ-1)%SZ],r=h[y*SZ+(x+1)%SZ],up=h[((y+SZ-1)%SZ)*SZ+x],dn=h[((y+1)%SZ)*SZ+x];
   var gx=(l-r)*STR,gy=(dn-up)*STR,len=Math.sqrt(gx*gx+gy*gy+1),q=(y*SZ+x)*4;
   nd.data[q]=(gx/len*.5+.5)*255;nd.data[q+1]=(gy/len*.5+.5)*255;nd.data[q+2]=(1/len*.5+.5)*255;nd.data[q+3]=255;
-  var rv=215-h[y*SZ+x]*55;rd.data[q]=rd.data[q+1]=rd.data[q+2]=rv;rd.data[q+3]=255; // thread crowns a bit burnished, valleys chalky
+  var rv=178-h[y*SZ+x]*50;rd.data[q]=rd.data[q+1]=rd.data[q+2]=rv;rd.data[q+3]=255; // thread crowns a bit burnished, valleys chalky
  }
  nx.putImageData(nd,0,0);rx.putImageData(rd,0,0);
  function tx(c){var t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;return t}
