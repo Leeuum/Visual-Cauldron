@@ -25,7 +25,7 @@ var sun2=new THREE.DirectionalLight(0x8899ff,.5);sun2.position.set(8,4,-8);scene
 
 var W,H,PW,PH,T,pieces=[],hE=[],vE=[],az=0,el=.95,dist=23,
  ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),-HOLD),
- pointers={},winPending=false,shake=0,drag=null,orbit=null,pinch=0,won=false,winT=0,idle=true,fade=false;
+ pointers={},orbitMove=0,taz=0,tel=.95,winPending=false,shake=0,drag=null,orbit=null,pinch=0,won=false,winT=0,idle=true,fade=false;
 function rnd(){return Math.random()<.5?1:-1}
 
 function edge(sh,x0,y0,x1,y1,s){
@@ -125,7 +125,7 @@ cv.addEventListener('pointerdown',function(e){
  if(p){
   drag=p;p.hold=true;p.pg=p.goal.clone();
   var v=planeHit(e);p.off=v?new THREE.Vector3(p.goal.x-v.x,0,p.goal.z-v.z):new THREE.Vector3();
- }else orbit=true;
+ }else{orbit=true;orbitMove=0}
  e.preventDefault();
 });
 cv.addEventListener('pointermove',function(e){
@@ -133,7 +133,9 @@ cv.addEventListener('pointermove',function(e){
  var dx=e.clientX-pt.x,dy=e.clientY-pt.y;pt.x=e.clientX;pt.y=e.clientY;
  if(Object.keys(pointers).length>=2){var d=pdist();if(pinch)dist=Math.max(8,Math.min(32,dist*pinch/d));pinch=d;return}
  if(drag){var v=planeHit(e);if(v){drag.pg.x=v.x+drag.off.x;drag.pg.z=v.z+drag.off.z}}
- else if(orbit){az-=dx*.007;el=Math.max(.2,Math.min(1.5,el+dy*.007))}
+ else if(orbit){ // heavy: small dead zone first, low sensitivity, and the camera eases toward the target slowly
+  orbitMove+=Math.abs(dx)+Math.abs(dy);
+  if(orbitMove>16){taz-=dx*.0016;tel=Math.max(.2,Math.min(1.5,tel+dy*.0016))}}
  e.preventDefault();
 });
 cv.addEventListener('wheel',function(e){dist=Math.max(8,Math.min(32,dist*(1+e.deltaY*.001)));e.preventDefault()},{passive:false});
@@ -218,7 +220,7 @@ var clock=new THREE.Clock();
 function frame(){
  requestAnimationFrame(frame);
  var dt=Math.min(clock.getDelta(),.05),k=1-Math.pow(.0008,dt);
- if(idle)az+=dt*.1;
+ az+=(taz-az)*(1-Math.pow(.08,dt));el+=(tel-el)*(1-Math.pow(.08,dt));
  if(drag&&drag.pg){ // magnetic pull toward the slot as you get close
   var dd=Math.hypot(drag.pg.x-drag.target.x,drag.pg.z-drag.target.z),rg=Math.min(PW,PH)*1.7,tt=dd<rg?Math.pow(1-dd/rg,2)*.85:0;
   drag.goal.x=drag.pg.x+(drag.target.x-drag.pg.x)*tt;drag.goal.z=drag.pg.z+(drag.target.z-drag.pg.z)*tt;
@@ -248,7 +250,7 @@ function frame(){
  rings.forEach(function(r){if(!r.visible)return;var u=r.userData;u.t+=dt/.55;if(u.t>=1){r.visible=false;return}var sc=1+u.t*(3+4*u.big);r.scale.set(sc,sc,sc);r.material.opacity=(1-u.t)*.8});
  for(var q=0;q<PN;q++){if(pLife[q]>0){pLife[q]-=dt;pVel[q*3+1]-=16*dt;pPos[q*3]+=pVel[q*3]*dt;pPos[q*3+1]+=pVel[q*3+1]*dt;pPos[q*3+2]+=pVel[q*3+2]*dt;if(pLife[q]<=0)pPos[q*3+1]=-50}}
  pGeo.attributes.position.needsUpdate=true;
- if(won){winT+=dt;az+=dt*.5;el+=(1.15-el)*k*.3;if(winT>3.2&&!fade){fade=true;cv.style.opacity=0}}
+ if(won){winT+=dt;taz+=dt*.5;tel+=(1.15-tel)*k*.3;if(winT>3.2&&!fade){fade=true;cv.style.opacity=0}}
  camera.position.set(dist*Math.cos(el)*Math.sin(az),dist*Math.sin(el),dist*Math.cos(el)*Math.cos(az));
  if(shake>.002){camera.position.x+=(Math.random()-.5)*shake*.5;camera.position.y+=(Math.random()-.5)*shake*.35;camera.position.z+=(Math.random()-.5)*shake*.5;shake*=Math.exp(-dt*7)}
  camera.lookAt(0,0,0);
@@ -260,6 +262,6 @@ function fallback(){
  g.fillStyle=gr;g.fillRect(0,0,960,640);return new THREE.CanvasTexture(f);
 }
 new THREE.TextureLoader().load(IMG_SRC,build,undefined,function(){build(fallback())});
-if(location.search.indexOf('debug')>-1)window.__puz={get drag(){return drag},pieces:pieces,camera:camera,setView:function(a,e){az=a;el=e;idle=false}};
+if(location.search.indexOf('debug')>-1)window.__puz={get drag(){return drag},pieces:pieces,camera:camera,setView:function(a,e){az=taz=a;el=tel=e;idle=false}};
 frame();
 </script></body></html>
