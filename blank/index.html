@@ -142,7 +142,7 @@ function up(e){
  if(!drag)return;var p=drag;drag=null;p.hold=false;
  var dx=p.goal.x-p.target.x,dz=p.goal.z-p.target.z;
  if(Math.sqrt(dx*dx+dz*dz)<Math.min(PW,PH)*.45){
-  p.locked=true;p.goal.copy(p.target);p.vy=-16; // punch it down into the slot
+  p.locked=true;p.goal.copy(p.target);p.vy=-7; // settle into the slot
   var n=0;pieces.forEach(function(q){if(q.locked)n++});
   if(n===pieces.length)winPending=true;
  }
@@ -206,14 +206,9 @@ function burst(x,z,n,pw){
 }
 function impact(p,s){
  if(p.locked){
-  shake=Math.max(shake,.9*s);p.sq=-.3*s;p.sqv=0;
-  ring(p.target.x,p.target.z,s);burst(p.target.x,p.target.z,16,5*s);thud(s);
-  var R=Math.min(PW,PH);
-  pieces.forEach(function(q){ // neighbours jump a little
-   if(q!==p&&q.locked&&Math.hypot(q.target.x-p.target.x,q.target.z-p.target.z)<R*1.75){q.vy=Math.max(q.vy,3.2*s);q.sq=-.06*s}
-  });
-  if(winPending&&!won){won=true;winT=0;shake=1.6;thud(1.8);setTimeout(function(){thud(1.3)},180);ring(0,0,2)}
- }else if(s>.35){thud(s*.35)}
+  shake=Math.max(shake,.05*s);p.sq=-.03*s;p.sqv=0;thud(.28*s);
+  if(winPending&&!won){won=true;winT=0}
+ }else if(s>.35){thud(.1*s)}
 }
 var clock=new THREE.Clock();
 function frame(){
@@ -227,7 +222,7 @@ function frame(){
  if(!won&&pieces.length)collide();
  pieces.forEach(function(p){
   var m=p.mesh,gy=p.goal.y;
-  if(won)gy=Math.max(0,Math.sin(winT*3-(p.c+p.r)*.6))*1.8*Math.min(1,winT);
+  if(won)gy=0;
   var kk=p.locked?1-Math.pow(1e-7,dt):k;
   m.position.x+=(p.goal.x-m.position.x)*kk;m.position.z+=(p.goal.z-m.position.z)*kk;
   if(won){m.position.y+=(gy-m.position.y)*Math.min(1,k*.7)}
@@ -249,7 +244,7 @@ function frame(){
  rings.forEach(function(r){if(!r.visible)return;var u=r.userData;u.t+=dt/.55;if(u.t>=1){r.visible=false;return}var sc=1+u.t*(3+4*u.big);r.scale.set(sc,sc,sc);r.material.opacity=(1-u.t)*.8});
  for(var q=0;q<PN;q++){if(pLife[q]>0){pLife[q]-=dt;pVel[q*3+1]-=16*dt;pPos[q*3]+=pVel[q*3]*dt;pPos[q*3+1]+=pVel[q*3+1]*dt;pPos[q*3+2]+=pVel[q*3+2]*dt;if(pLife[q]<=0)pPos[q*3+1]=-50}}
  pGeo.attributes.position.needsUpdate=true;
- if(won){winT+=dt;az+=dt*.5;el+=(1.15-el)*k*.3;if(winT>3.2&&!fade){fade=true;cv.style.opacity=0}}
+ if(won){winT+=dt;az*=1-dt*1.5;el+=(1.2-el)*k*.2;if(winT>1.6&&!fade){fade=true;cv.style.opacity=0}}
  camera.position.set(dist*Math.cos(el)*Math.sin(az),dist*Math.sin(el),dist*Math.cos(el)*Math.cos(az));
  if(shake>.002){camera.position.x+=(Math.random()-.5)*shake*.5;camera.position.y+=(Math.random()-.5)*shake*.35;camera.position.z+=(Math.random()-.5)*shake*.5;shake*=Math.exp(-dt*7)}
  camera.lookAt(0,0,0);
