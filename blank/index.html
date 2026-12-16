@@ -227,7 +227,7 @@ function build(tex){
   // Slight warp (die-cut cardboard is never perfectly flat): quadratic bow/saddle, ~0.5% of piece size.
   // Applied once; cap normals are set from the analytic surface so shading is smooth (the gradient
   // is linear, so per-vertex interpolation over the big cap triangles reproduces it exactly).
-  var sz=Math.max(PW,PH)*.5,wa=R(-.006,.009)/(sz*sz),wb=R(-.006,.009)/(sz*sz),wc=R(-.005,.005)/(sz*sz),mn=1e9;
+  var sz=Math.max(PW,PH)*.5,wa=R(-.009,.015)/(sz*sz),wb=R(-.009,.015)/(sz*sz),wc=R(-.008,.008)/(sz*sz),mn=1e9;
   for(i=0;i<pos.count;i++){var px=pos.getX(i),pz=pos.getZ(i),d=wa*px*px+wb*pz*pz+wc*px*pz,
    gx=2*wa*px+wc*pz,gz=2*wb*pz+wc*px,ny0=nrm.getY(i),nx0=nrm.getX(i),nz0=nrm.getZ(i);
    pos.setY(i,pos.getY(i)+d);
