@@ -9,7 +9,7 @@ canvas{position:fixed;left:0;top:0;width:100%;height:100%;touch-action:none;disp
 <script type="module">
 import * as THREE from './three.module.min.js';
 var IMG_SRC='foot.jpg';            // swap this file for any picture
-var COLS=4,ROWS=3,DEPTH=.14,HOLD=1.3,LNS=+(new URLSearchParams(location.search).get('lns')||.22);
+var COLS=4,ROWS=3,DEPTH=.14,HOLD=.9,LNS=+(new URLSearchParams(location.search).get('lns')||.22);
 
 var renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
