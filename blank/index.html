@@ -193,8 +193,8 @@ function build(tex){
  // bottom, blue-grey pressed chipboard core, glue line, white print paper, worn/crushed top rim.
  var lc=document.createElement('canvas');lc.width=256;lc.height=128;var lx=lc.getContext('2d');
  function band(v0,v1,col){lx.fillStyle=col;lx.fillRect(0,Math.round((1-v1)*128),256,Math.round((v1-v0)*128)+1)}
- band(0,.14,'#c4c6c7');      // bottom cap: plain grey backing board (sampled at v=.06)
- band(.14,.2,'#c2c1bb');      // backing paper layer at the bottom of the wall
+ band(0,.14,'#c9c5bd');      // bottom cap: plain grey backing board (sampled at v=.06)
+ band(.14,.2,'#c6c1b8');      // backing paper layer at the bottom of the wall
  band(.2,.83,'#b3aea5');      // pressed chipboard core (blue-grey)
  band(.83,.845,'#958f86');    // glue line under the print paper
  band(.845,.93,'#f4f2ec');    // print paper
