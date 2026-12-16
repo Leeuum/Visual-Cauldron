@@ -9,34 +9,70 @@ canvas{position:fixed;left:0;top:0;width:100%;height:100%;touch-action:none;disp
 <script type="module">
 import * as THREE from './three.module.min.js';
 var IMG_SRC='foot.jpg';            // swap this file for any picture
-var COLS=4,ROWS=3,DEPTH=.1,HOLD=1.3;
+var COLS=4,ROWS=3,DEPTH=.1,HOLD=1.3,LNS=+(new URLSearchParams(location.search).get('lns')||.3);
 
 var renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
-renderer.setClearColor(0xffffff);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.setClearColor(0xffffff);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap; // PCF honours shadow.radius (17 taps, same cost class as PCFSoft's 16)
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08; // clear colour is not tone-mapped -> background stays #fff
 document.body.appendChild(renderer.domElement);
 var cv=renderer.domElement,scene=new THREE.Scene();
 var camera=new THREE.PerspectiveCamera(40,1,.1,200);
-scene.add(new THREE.HemisphereLight(0xffffff,0x222233,1.2));
-var sun=new THREE.DirectionalLight(0xffffff,1.7);sun.position.set(-6,14,9);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
-var sc=sun.shadow.camera;sc.left=-16;sc.right=16;sc.top=16;sc.bottom=-16;sc.near=1;sc.far=50;sun.shadow.bias=-.0005;sun.shadow.radius=3;scene.add(sun);
-var ground=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.ShadowMaterial({opacity:.2}));ground.rotation.x=-Math.PI/2;ground.position.y=-.002;ground.receiveShadow=true;scene.add(ground);
-var sun2=new THREE.DirectionalLight(0x8899ff,.5);sun2.position.set(8,4,-8);scene.add(sun2);
+// Tiny procedural "white photo studio" equirect (softbox + window + bounce from a white table), prefiltered ONCE by PMREM.
+// Replaces the hemisphere + fill lights: image-based ambient + soft reflections for one cubeUV lookup per fragment.
+var KEY=new THREE.Vector3(-9,12,-6); // big window/softbox: upper-left, slightly behind -> shadows fall toward the viewer
+function studioEnv(){
+ var c=document.createElement('canvas'),EW=256,EH=128;c.width=EW;c.height=EH;var g=c.getContext('2d');
+ var gr=g.createLinearGradient(0,0,0,EH); // sky(top) -> walls -> white table bounce (bottom)
+ gr.addColorStop(0,'#b4b3b0');gr.addColorStop(.42,'#a19f9a');gr.addColorStop(.5,'#94918c');gr.addColorStop(.56,'#d6d3cd');gr.addColorStop(1,'#e8e5df');
+ g.fillStyle=gr;g.fillRect(0,0,EW,EH);
+ function box(dir,w,h,col,blur){ // soft rectangular light at direction dir (equirect: u=atan2(z,x)/2pi+.5, v=asin(y)/pi+.5)
+  var d=dir.clone().normalize(),u=Math.atan2(d.z,d.x)/(2*Math.PI)+.5,v=Math.asin(d.y)/Math.PI+.5,x=u*EW,y=(1-v)*EH;
+  g.save();g.filter='blur('+blur+'px)';g.fillStyle=col;
+  [-EW,0,EW].forEach(function(o){g.fillRect(x+o-w/2,y-h/2,w,h)});g.restore();
+ }
+ box(KEY,58,34,'#ffffff',6);box(KEY,40,22,'#ffffff',3);       // key softbox
+ box(new THREE.Vector3(6,8,-9),46,26,'#f4f1ec',8);               // broad back-right bounce card
+ box(new THREE.Vector3(9,6,10),40,18,'#ece9e4',8);               // front-right fill card
+ var t=new THREE.CanvasTexture(c);t.mapping=THREE.EquirectangularReflectionMapping;t.colorSpace=THREE.SRGBColorSpace;
+ var pm=new THREE.PMREMGenerator(renderer),rt=pm.fromEquirectangular(t);pm.dispose();t.dispose();return rt.texture;
+}
+scene.add(new THREE.HemisphereLight(0xfffaf2,0xb9b2a8,1.35));
+var sun=new THREE.DirectionalLight(0xfff6ec,1.45);sun.position.copy(KEY);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+var sc=sun.shadow.camera;sc.left=-16;sc.right=16;sc.top=16;sc.bottom=-16;sc.near=1;sc.far=50;sun.shadow.bias=-.0005;sun.shadow.normalBias=.02;sun.shadow.radius=6;scene.add(sun);
+var ground=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.ShadowMaterial({color:0x2a2018,opacity:.28}));ground.rotation.x=-Math.PI/2;ground.position.y=-.002;ground.receiveShadow=true;scene.add(ground);
 
 var W,H,PW,PH,T,pieces=[],hE=[],vE=[],az=0,el=.95,dist=23,
  ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),-HOLD),
  pointers={},orbitMove=0,taz=0,tel=.95,winPending=false,shake=0,drag=null,orbit=null,pinch=0,won=false,winT=0,idle=true,fade=false;
 function rnd(){return Math.random()<.5?1:-1}
 
-function edge(sh,x0,y0,x1,y1,s){
+// Per-edge random cut parameters (shared by both neighbours so they still interlock exactly).
+// Real die-cut tabs are never identical: offset along the edge, neck/head widths, head height,
+// a slight lean, and the "straight" parts of the edge wander a little.
+function R(a,b){return a+Math.random()*(b-a)}
+function edgeParams(){
+ return{o:R(-.05,.05),nl:R(.135,.165),nr:R(.135,.165),hl:R(.17,.21),hr:R(.17,.21),hh:R(.225,.27),
+  hm:R(.125,.155),nh:R(.05,.07),k:R(-.025,.025),w1:R(-.014,.014),w2:R(-.014,.014)};
+}
+function edge(sh,x0,y0,x1,y1,s,e,rev){
  if(!s){sh.lineTo(x1,-y1);return}
  var dx=x1-x0,dy=y1-y0,nx=dy*s,ny=-dx*s;
- function p(a,b){return[x0+dx*a+nx*b,-(y0+dy*a+ny*b)]}
- var q=[p(.35,0),p(.35,.06),p(.31,.08),p(.31,.14),p(.31,.25),p(.69,.25),p(.69,.14),p(.69,.08),p(.65,.06),p(.65,0)];
- sh.lineTo(q[0][0],q[0][1]);
- sh.bezierCurveTo(q[1][0],q[1][1],q[2][0],q[2][1],q[3][0],q[3][1]);
+ function p(a,b){if(rev)a=1-a;return[x0+dx*a+nx*b,-(y0+dy*a+ny*b)]}
+ var m=.5+e.o,L=m-e.nl,Rr=m+e.nr,pts=[],i,t;
+ for(i=1;i<=3;i++){t=i/4;pts.push([L*t,e.w1*Math.sin(Math.PI*t)])}   // wandering shoulder
+ pts.push([L,0],[L,e.nh],[m-e.hl,e.nh+.02],[m-e.hl,e.hm],
+  [m-e.hl+e.k,e.hh],[m+e.hr+e.k,e.hh],[m+e.hr,e.hm],
+  [m+e.hr,e.nh+.02],[Rr,e.nh],[Rr,0]);
+ for(i=1;i<=3;i++){t=i/4;pts.push([Rr+(1-Rr)*t,e.w2*Math.sin(Math.PI*t)])}
+ if(rev)pts.reverse(); // the neighbour walks the same cut backwards: mirror a and reverse the control order
+ var q=pts.map(function(v){return p(v[0],v[1])});
+ for(i=0;i<3;i++)sh.lineTo(q[i][0],q[i][1]);
+ sh.lineTo(q[3][0],q[3][1]);
  sh.bezierCurveTo(q[4][0],q[4][1],q[5][0],q[5][1],q[6][0],q[6][1]);
  sh.bezierCurveTo(q[7][0],q[7][1],q[8][0],q[8][1],q[9][0],q[9][1]);
+ sh.bezierCurveTo(q[10][0],q[10][1],q[11][0],q[11][1],q[12][0],q[12][1]);
+ for(i=13;i<16;i++)sh.lineTo(q[i][0],q[i][1]);
  sh.lineTo(x1,-y1);
 }
 // Procedural surface detail: tileable fractal value noise -> height -> normal map (+ roughness map)
@@ -63,29 +99,121 @@ function makeNoiseMaps(size){
  function tx(c){var t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,3);t.anisotropy=4;return t}
  var nm=tx(nc),rm=tx(rc);return{normal:nm,rough:rm};
 }
+// Procedural "linen" emboss of retail puzzle cardboard: tileable plain-weave height field -> normal + roughness maps
+function makeLinenMaps(SZ,N){
+ var P=SZ/N,h=new Float32Array(SZ*SZ),T=6.2832,i,
+  th=[[],[]];                                     // per-thread slub: base thickness + a tileable swelling along its length
+ for(i=0;i<N;i++){th[0][i]=[.8+Math.random()*.4,3+Math.floor(Math.random()*5),Math.random()*T];th[1][i]=[.8+Math.random()*.4,3+Math.floor(Math.random()*5),Math.random()*T]}
+ function slub(t,s){return t[0]*(1+.12*Math.sin(s*t[1]*T+t[2]))}
+ for(var y=0;y<SZ;y++){var fy=y/P,j=Math.floor(fy),v=fy-j,cy=Math.sin(Math.PI*v);
+  for(var x=0;x<SZ;x++){var fx=x/P,k=Math.floor(fx),u=fx-k,cx=Math.sin(Math.PI*u);
+   var over=((k+j)&1)?1:-1,                      // warp over weft or under, checkerboard
+    wa=cx*slub(th[0][k],y/SZ)*(.55+.45*over*cy),  // warp (vertical) thread: round across, arches along
+    we=cy*slub(th[1][j],x/SZ)*(.55-.45*over*cx);  // weft (horizontal) thread
+   h[y*SZ+x]=Math.max(wa,we)+(Math.random()-.5)*.08;}}
+ var nc=document.createElement('canvas'),rc=document.createElement('canvas');nc.width=nc.height=rc.width=rc.height=SZ;
+ var nx=nc.getContext('2d'),rx=rc.getContext('2d'),nd=nx.createImageData(SZ,SZ),rd=rx.createImageData(SZ,SZ),STR=1.6;
+ for(var y=0;y<SZ;y++)for(var x=0;x<SZ;x++){
+  var l=h[y*SZ+(x+SZ-1)%SZ],r=h[y*SZ+(x+1)%SZ],up=h[((y+SZ-1)%SZ)*SZ+x],dn=h[((y+1)%SZ)*SZ+x];
+  var gx=(l-r)*STR,gy=(dn-up)*STR,len=Math.sqrt(gx*gx+gy*gy+1),q=(y*SZ+x)*4;
+  nd.data[q]=(gx/len*.5+.5)*255;nd.data[q+1]=(gy/len*.5+.5)*255;nd.data[q+2]=(1/len*.5+.5)*255;nd.data[q+3]=255;
+  var rv=215-h[y*SZ+x]*55;rd.data[q]=rd.data[q+1]=rd.data[q+2]=rv;rd.data[q+3]=255; // thread crowns a bit burnished, valleys chalky
+ }
+ nx.putImageData(nd,0,0);rx.putImageData(rd,0,0);
+ function tx(c){var t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;return t}
+ return{normal:tx(nc),rough:tx(rc)};
+}
+var BT=.01,BS=.012; // bevel: a slightly rounded, die-crushed top/bottom rim
+// One-time geometry pass: reorder the non-indexed ExtrudeGeometry so the TOP cap comes first
+// and bottom cap + side walls follow contiguously -> still 2 groups / 2 draw calls per piece,
+// with the bottom cap rendered by the cardboard (side) material instead of the photo.
+// Also writes uv (photo/normal-map) and uv1 (cross-section layer lookup) per vertex.
+function dieCut(g,dep){ // dep: this piece's board thickness (varies per piece)
+ var P=g.attributes.position.array,U=g.attributes.uv.array,N=g.attributes.normal.array,
+  capEnd=g.groups[0].count,n=P.length/3,top=[],bot=[],i,t;
+ for(t=0;t<capEnd;t+=3){ // classify cap triangles by face normal (z)
+  var a=t*3,b=a+3,c=a+6,ux=P[b]-P[a],uy=P[b+1]-P[a+1],vx=P[c]-P[a],vy=P[c+1]-P[a+1];
+  (ux*vy-uy*vx>0?top:bot).push(t);
+ }
+ var order=[];top.forEach(function(t){order.push(t,t+1,t+2)});bot.forEach(function(t){order.push(t,t+1,t+2)});
+ for(i=capEnd;i<n;i++)order.push(i);
+ var p2=new Float32Array(n*3),n2=new Float32Array(n*3),uv=new Float32Array(n*2),uv1=new Float32Array(n*2),nTop=top.length*3;
+ for(i=0;i<n;i++){var s=order[i],x=P[s*3],y=P[s*3+1],z=P[s*3+2];
+  p2.set([x,y,z],i*3);n2.set([N[s*3],N[s*3+1],N[s*3+2]],i*3);
+  if(i<nTop||s<capEnd){uv[i*2]=x/W;uv[i*2+1]=1+y/H;uv1[i*2]=x;uv1[i*2+1]=.06} // caps (top uses photo, bottom samples backing board)
+  else{var ou=U[s*2]; // side wall: keep ExtrudeGeometry's per-quad run-length u, map height to the layer stack
+   var lv=z<0?.14+.06*(z+BT)/BT:z>dep?.93+.07*(z-dep)/BT:.2+.73*z/dep;
+   uv[i*2]=ou/W;uv[i*2+1]=(z+BT)/W;uv1[i*2]=ou;uv1[i*2+1]=lv}
+ }
+ var o=new THREE.BufferGeometry();
+ o.setAttribute('position',new THREE.BufferAttribute(p2,3));o.setAttribute('normal',new THREE.BufferAttribute(n2,3));
+ o.setAttribute('uv',new THREE.BufferAttribute(uv,2));o.setAttribute('uv1',new THREE.BufferAttribute(uv1,2));
+ o.addGroup(0,nTop,0);o.addGroup(nTop,n-nTop,1);g.dispose();return o;
+}
 function build(tex){
  var ar=tex.image.width/tex.image.height;
  if(ar<1){COLS=3;ROWS=4;H=11;W=H*ar}else{W=11;H=W/ar}
  PW=W/COLS;PH=H/ROWS;dist=23*Math.max(1,H/8);
  tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
- var nz=makeNoiseMaps(512);
- var capMat=new THREE.MeshPhysicalMaterial({map:tex,roughness:.8,roughnessMap:nz.rough,metalness:0,
-  normalMap:nz.normal,normalScale:new THREE.Vector2(.55,.55),clearcoat:.45,clearcoatRoughness:.32,sheen:.4,sheenRoughness:.5,sheenColor:new THREE.Color(0x9fb4ff)});
- var sideMat=new THREE.MeshPhysicalMaterial({color:0xcfc9bd,roughness:.85,normalMap:nz.normal,normalScale:new THREE.Vector2(.9,.9)});
+ var nz=makeNoiseMaps(256);                          // fine fibre noise for the board edge only
+ var lin=makeLinenMaps(256,32),TILE=1.45;            // linen emboss of the printed face: 32 threads per 1.45 units
+ lin.normal.repeat.set(W/TILE,H/TILE);lin.rough.repeat.copy(lin.normal.repeat);
+ var capMat=new THREE.MeshStandardMaterial({map:tex,vertexColors:true,roughness:1,roughnessMap:lin.rough,metalness:0,
+  normalMap:lin.normal,normalScale:new THREE.Vector2(LNS,LNS)}); // kept low: the env map turns strong thread normals into sparkle
+ // die-cut edge: one material for side wall + bevel + bottom cap. Its map is a small generated
+ // "cross-section" texture indexed (via uv1.y) by height within the board: backing paper at the
+ // bottom, blue-grey pressed chipboard core, glue line, white print paper, worn/crushed top rim.
+ var lc=document.createElement('canvas');lc.width=256;lc.height=128;var lx=lc.getContext('2d');
+ function band(v0,v1,col){lx.fillStyle=col;lx.fillRect(0,Math.round((1-v1)*128),256,Math.round((v1-v0)*128)+1)}
+ band(0,.14,'#c4c6c7');      // bottom cap: plain grey backing board (sampled at v=.06)
+ band(.14,.2,'#c2c1bb');      // backing paper layer at the bottom of the wall
+ band(.2,.87,'#8f979f');      // pressed chipboard core (blue-grey)
+ band(.87,.885,'#7d848b');    // glue line under the print paper
+ band(.885,.93,'#f1eee7');    // print paper
+ band(.93,1,'#dcd6cc');       // die-crushed, slightly worn top rim (bevel)
+ var ld=lx.getImageData(0,0,256,128),dd=ld.data;
+ for(var yy=0;yy<128;yy++){var ro=(Math.random()-.5)*10;for(var xx=0;xx<256;xx++){ // fibres: row streaks + speckle
+  var k4=(yy*256+xx)*4,nv=ro+(Math.random()-.5)*(yy>18&&yy<110?26:8);
+  dd[k4]=Math.max(0,Math.min(255,dd[k4]+nv));dd[k4+1]=Math.max(0,Math.min(255,dd[k4+1]+nv));dd[k4+2]=Math.max(0,Math.min(255,dd[k4+2]+nv))}}
+ lx.putImageData(ld,0,0);
+ var layerTex=new THREE.CanvasTexture(lc);layerTex.colorSpace=THREE.SRGBColorSpace;layerTex.channel=1;
+ layerTex.wrapS=THREE.RepeatWrapping;layerTex.wrapT=THREE.ClampToEdgeWrapping;layerTex.repeat.set(2,1);layerTex.anisotropy=4;
+ var sideMat=new THREE.MeshStandardMaterial({color:0xffffff,map:layerTex,vertexColors:true,roughness:.9,normalMap:nz.normal,normalScale:new THREE.Vector2(.45,.45)});
  var r,c;
- for(r=0;r<ROWS-1;r++){hE[r]=[];for(c=0;c<COLS;c++)hE[r][c]=rnd()}
- for(r=0;r<ROWS;r++){vE[r]=[];for(c=0;c<COLS-1;c++)vE[r][c]=rnd()}
+ for(r=0;r<ROWS-1;r++){hE[r]=[];for(c=0;c<COLS;c++)hE[r][c]={s:rnd(),e:edgeParams()}}
+ for(r=0;r<ROWS;r++){vE[r]=[];for(c=0;c<COLS-1;c++)vE[r][c]={s:rnd(),e:edgeParams()}}
  for(r=0;r<ROWS;r++)for(c=0;c<COLS;c++){
   var x=c*PW,y=r*PH;
-  var top=r?-hE[r-1][c]:0,bot=r<ROWS-1?hE[r][c]:0,lef=c?-vE[r][c-1]:0,rig=c<COLS-1?vE[r][c]:0;
+  var T=r?hE[r-1][c]:null,B=r<ROWS-1?hE[r][c]:null,Lf=c?vE[r][c-1]:null,Rg=c<COLS-1?vE[r][c]:null;
   var sh=new THREE.Shape();sh.moveTo(x,-y);
-  edge(sh,x,y,x+PW,y,top);edge(sh,x+PW,y,x+PW,y+PH,rig);
-  edge(sh,x+PW,y+PH,x,y+PH,bot);edge(sh,x,y+PH,x,y,lef);
-  var g=new THREE.ExtrudeGeometry(sh,{depth:DEPTH,bevelEnabled:true,bevelThickness:.007,bevelSize:.005,bevelOffset:-.005,bevelSegments:2,curveSegments:10,steps:1});
-  var pos=g.attributes.position,uv=g.attributes.uv;
-  for(var i=0;i<pos.count;i++)uv.setXY(i,pos.getX(i)/W,1+pos.getY(i)/H);
+  edge(sh,x,y,x+PW,y,T?-T.s:0,T&&T.e,true);edge(sh,x+PW,y,x+PW,y+PH,Rg?Rg.s:0,Rg&&Rg.e,false);
+  edge(sh,x+PW,y+PH,x,y+PH,B?B.s:0,B&&B.e,false);edge(sh,x,y+PH,x,y,Lf?-Lf.s:0,Lf&&Lf.e,true);
+  var dep=DEPTH*R(.96,1.04); // board thickness varies a little from piece to piece
+  var g=new THREE.ExtrudeGeometry(sh,{depth:dep,bevelEnabled:true,bevelThickness:BT,bevelSize:BS,bevelOffset:-BS,bevelSegments:2,curveSegments:10,steps:1});
+  // dieCut first: it classifies top/bottom caps by winding in the flat shape plane and writes uv/uv1;
+  // the warp below only moves vertices/tilts normals in place, so it keeps that order and grouping.
+  g=dieCut(g,dep);
+  var pos=g.attributes.position,nrm=g.attributes.normal,i;
   var cx=x+PW/2,cy=-(y+PH/2);
-  g.translate(-cx,-cy,.007);g.rotateX(-Math.PI/2); // lay flat on the table: extrude goes up
+  g.translate(-cx,-cy,BT);g.rotateX(-Math.PI/2); // lay flat on the table: extrude goes up
+  // Slight warp (die-cut cardboard is never perfectly flat): quadratic bow/saddle, ~0.5% of piece size.
+  // Applied once; cap normals are set from the analytic surface so shading is smooth (the gradient
+  // is linear, so per-vertex interpolation over the big cap triangles reproduces it exactly).
+  var sz=Math.max(PW,PH)*.5,wa=R(-.006,.009)/(sz*sz),wb=R(-.006,.009)/(sz*sz),wc=R(-.005,.005)/(sz*sz),mn=1e9;
+  for(i=0;i<pos.count;i++){var px=pos.getX(i),pz=pos.getZ(i),d=wa*px*px+wb*pz*pz+wc*px*pz,
+   gx=2*wa*px+wc*pz,gz=2*wb*pz+wc*px,ny0=nrm.getY(i),nx0=nrm.getX(i),nz0=nrm.getZ(i);
+   pos.setY(i,pos.getY(i)+d);
+   // tilt the normal with the surface: n' = n - grad*(n.y) + up*(n_h.grad)
+   var nx1=nx0-gx*ny0,ny1=ny0+nx0*gx+nz0*gz,nz1=nz0-gz*ny0,ln=Math.hypot(nx1,ny1,nz1);
+   nrm.setXYZ(i,nx1/ln,ny1/ln,nz1/ln);}
+  for(i=0;i<pos.count;i++)mn=Math.min(mn,pos.getY(i));
+  g.translate(0,-mn,0); // rest the lowest point on the table
+  // Per-piece tint (colour attribute is built AFTER dieCut's reorder, so it follows the final vertex order): a barely visible print/brightness difference and edge-board shade
+  var br=R(.955,1.0),wm=R(-.012,.012),col=new Float32Array(pos.count*3),sb=R(.95,1.0),
+   cap=g.groups[0],ce=cap.start+cap.count; // group 0 = top (photo) cap only; bottom cap + walls take the board shade
+  for(i=0;i<pos.count;i++){var isCap=i>=cap.start&&i<ce,k3=i*3;
+   if(isCap){col[k3]=br*(1+wm);col[k3+1]=br;col[k3+2]=br*(1-wm)}else{col[k3]=col[k3+1]=col[k3+2]=sb}}
+  g.setAttribute('color',new THREE.BufferAttribute(col,3));
   var m=new THREE.Mesh(g,[capMat,sideMat]);
   var tgt=new THREE.Vector3(cx-W/2,0,-(cy+H/2));
   var p={mesh:m,target:tgt,goal:new THREE.Vector3(),locked:false,hold:false,pop:0,r:r,c:c,fall:true};
