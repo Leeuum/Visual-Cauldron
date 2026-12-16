@@ -161,7 +161,7 @@ function crispen(tex){
  if(sc<=1.05)return tex;
  var W2=Math.round(w*sc),H2=Math.round(h*sc),c=document.createElement('canvas');c.width=W2;c.height=H2;
  var x=c.getContext('2d');x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(im,0,0,W2,H2);
- var src=x.getImageData(0,0,W2,H2),d=src.data,o=new Uint8ClampedArray(d.length),AM=.7,r=Math.max(1,Math.round(sc*.6));
+ var src=x.getImageData(0,0,W2,H2),d=src.data,o=new Uint8ClampedArray(d.length),AM=.5,r=Math.max(1,Math.round(sc*.6));
  // box blur (separable) of radius r, then out = in + AM*(in - blur)
  var tmp=new Float32Array(d.length),bl=new Float32Array(d.length),X,Y,k,ch;
  for(Y=0;Y<H2;Y++)for(ch=0;ch<3;ch++){var acc=0,n=0;
