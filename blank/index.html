@@ -44,7 +44,7 @@ var ground=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.ShadowMateria
 
 var W,H,PW,PH,T,pieces=[],hE=[],vE=[],az=0,el=.95,dist=23,
  ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),-HOLD),
- pointers={},orbitMove=0,taz=0,tel=.95,winPending=false,shake=0,drag=null,orbit=null,pinch=0,won=false,winT=0,idle=true,fade=false;
+ pointers={},orbitMove=0,taz=0,tel=.95,winPending=false,drag=null,orbit=null,pinch=0,won=false,winT=0,idle=true,fade=false;
 function rnd(){return Math.random()<.5?1:-1}
 
 // Per-edge random cut parameters (shared by both neighbours so they still interlock exactly).
@@ -346,7 +346,7 @@ function collide(){
   b.goal.x+=px*RESP*wb;b.goal.z+=pz*RESP*wb;
  }
 }
-// ---- juice: sound, shockwave ring, sparks, shake
+// ---- sound
 var actx=null;
 function initAudio(){
  if(!actx){try{actx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}
@@ -363,23 +363,6 @@ function thud(s){
  var ns=actx.createBufferSource(),f=actx.createBiquadFilter(),ng=actx.createGain();
  ns.buffer=b;f.type='lowpass';f.frequency.value=1100;ng.gain.value=Math.min(1,.5*s);
  ns.connect(f);f.connect(ng);ng.connect(actx.destination);ns.start(t);
-}
-var rings=[],RN=6;
-for(var ri=0;ri<RN;ri++){
- var rm=new THREE.Mesh(new THREE.RingGeometry(.9,1,48),new THREE.MeshBasicMaterial({color:0x5a78d8,transparent:true,opacity:0,depthWrite:false}));
- rm.rotation.x=-Math.PI/2;rm.visible=false;rm.userData.t=1;scene.add(rm);rings.push(rm);
-}
-var ringI=0;
-function ring(x,z,big){var r=rings[ringI++%RN];r.position.set(x,.03,z);r.userData.t=0;r.userData.big=big;r.visible=true}
-var PN=140,pPos=new Float32Array(PN*3),pVel=new Float32Array(PN*3),pLife=new Float32Array(PN),pI=0;
-var pGeo=new THREE.BufferGeometry();pGeo.setAttribute('position',new THREE.BufferAttribute(pPos,3));
-var sparks=new THREE.Points(pGeo,new THREE.PointsMaterial({color:0xe8892a,size:.12,transparent:true,opacity:.95,depthWrite:false}));
-sparks.frustumCulled=false;scene.add(sparks);
-for(var si=0;si<PN;si++){pPos[si*3+1]=-50}
-function burst(x,z,n,pw){
- for(var i=0;i<n;i++){var k=(pI++%PN),a=Math.random()*6.283,sp=(.4+Math.random())*pw;
-  pPos[k*3]=x+Math.cos(a)*.6;pPos[k*3+1]=.15;pPos[k*3+2]=z+Math.sin(a)*.6;
-  pVel[k*3]=Math.cos(a)*sp;pVel[k*3+1]=(1+Math.random()*2.2)*pw*.55;pVel[k*3+2]=Math.sin(a)*sp;pLife[k]=.5+Math.random()*.35}
 }
 function impact(p,s){
  if(p.locked){
@@ -422,12 +405,8 @@ function frame(){
   var tx=p.hold?(p.goal.z-m.position.z)*.12:0,tz=p.hold?-(p.goal.x-m.position.x)*.12:0;
   m.rotation.x+=(tx-m.rotation.x)*k;m.rotation.z+=(tz-m.rotation.z)*k;
  });
- rings.forEach(function(r){if(!r.visible)return;var u=r.userData;u.t+=dt/.55;if(u.t>=1){r.visible=false;return}var sc=1+u.t*(3+4*u.big);r.scale.set(sc,sc,sc);r.material.opacity=(1-u.t)*.8});
- for(var q=0;q<PN;q++){if(pLife[q]>0){pLife[q]-=dt;pVel[q*3+1]-=16*dt;pPos[q*3]+=pVel[q*3]*dt;pPos[q*3+1]+=pVel[q*3+1]*dt;pPos[q*3+2]+=pVel[q*3+2]*dt;if(pLife[q]<=0)pPos[q*3+1]=-50}}
- pGeo.attributes.position.needsUpdate=true;
  if(won){winT+=dt;taz+=dt*.5;tel+=(1.15-tel)*k*.3;if(winT>3.2&&!fade){fade=true;cv.style.opacity=0}}
  camera.position.set(dist*Math.cos(el)*Math.sin(az),dist*Math.sin(el),dist*Math.cos(el)*Math.cos(az));
- if(shake>.002){camera.position.x+=(Math.random()-.5)*shake*.5;camera.position.y+=(Math.random()-.5)*shake*.35;camera.position.z+=(Math.random()-.5)*shake*.5;shake*=Math.exp(-dt*7)}
  camera.lookAt(0,0,0);
  renderer.render(scene,camera);
 }
