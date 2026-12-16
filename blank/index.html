@@ -298,7 +298,9 @@ function up(e){
  if(!drag)return;var p=drag;drag=null;p.hold=false;
  var dx=p.goal.x-p.target.x,dz=p.goal.z-p.target.z;
  if(Math.sqrt(dx*dx+dz*dz)<Math.min(PW,PH)*.45){
-  p.locked=true;p.goal.copy(p.target);p.vy=-16; // punch it down into the slot
+  p.locked=true;p.goal.copy(p.target);p.vy=-16;
+  // real pieces never seat perfectly: a hair of play in the slot (<1% of a piece)
+  p.goal.x+=(Math.random()-.5)*.03;p.goal.z+=(Math.random()-.5)*.03;p.lr=(Math.random()-.5)*.012; // punch it down into the slot
   var n=0;pieces.forEach(function(q){if(q.locked)n++});
   if(n===pieces.length)winPending=true;
  }
@@ -412,7 +414,7 @@ function frame(){
   p.sqv+=(-p.sq*420-p.sqv*15)*dt;p.sq+=p.sqv*dt;
   var s=p.hold?1.06:1;
   m.scale.x+=(s-m.scale.x)*k;m.scale.z=m.scale.x;m.scale.y=m.scale.x*(1+p.sq);
-  var ty=(p.locked||p.hold)?0:p.ry;m.rotation.y+=(ty-m.rotation.y)*k;
+  var ty=p.locked?(p.lr||0):p.hold?0:p.ry;m.rotation.y+=(ty-m.rotation.y)*k;
   // small tilt toward travel while held
   var tx=p.hold?(p.goal.z-m.position.z)*.12:0,tz=p.hold?-(p.goal.x-m.position.x)*.12:0;
   m.rotation.x+=(tx-m.rotation.x)*k;m.rotation.z+=(tz-m.rotation.z)*k;
