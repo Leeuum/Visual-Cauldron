@@ -289,19 +289,35 @@ cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 // apart along the line between their centres, relaxed over a few passes per frame.
 // A held piece pushes others but isn't pushed; snapped pieces are static.
 var RESP=.5,PASSES=4;
+// Each piece is a cluster of discs: one big centre disc plus four quadrant discs that reach into the
+// corners, rotated with the piece. Sized so that assembled neighbours never touch each other.
+var CIRC=null;
+function circles(){
+ var m=Math.min(PW,PH);
+ CIRC=[[0,0,.5*m],[-PW/4,-PH/4,.25*m],[PW/4,-PH/4,.25*m],[-PW/4,PH/4,.25*m],[PW/4,PH/4,.25*m]];
+}
 function collide(){
- var R=Math.min(PW,PH)*.5,D=2*R,DS=D*D,n=pieces.length;
+ if(!CIRC)circles();
+ var n=pieces.length,C=CIRC.length;
  for(var pass=0;pass<PASSES;pass++)for(var i=0;i<n;i++)for(var j=i+1;j<n;j++){
   var a=pieces[i],b=pieces[j];
   if((a.locked||a.hold)&&(b.locked||b.hold))continue;
-  var dx=b.goal.x-a.goal.x,dz=b.goal.z-a.goal.z,q=dx*dx+dz*dz;
-  if(q>=DS)continue;
-  if(q<1e-8){dx=Math.random()-.5;dz=Math.random()-.5;q=dx*dx+dz*dz}
-  var dist=Math.sqrt(q),push=(D-dist)/dist*RESP;
+  var ddx=b.goal.x-a.goal.x,ddz=b.goal.z-a.goal.z;
+  if(ddx*ddx+ddz*ddz>(PW+PH)*(PW+PH))continue; // too far apart to touch
+  var ra=a.mesh.rotation.y,rb=b.mesh.rotation.y,ca=Math.cos(ra),sa=Math.sin(ra),cb=Math.cos(rb),sb=Math.sin(rb),px=0,pz=0;
+  for(var u=0;u<C;u++){var A=CIRC[u],ax=a.goal.x+A[0]*ca+A[1]*sa,az=a.goal.z-A[0]*sa+A[1]*ca;
+   for(var v=0;v<C;v++){var B=CIRC[v],bx=b.goal.x+B[0]*cb+B[1]*sb,bz=b.goal.z-B[0]*sb+B[1]*cb;
+    var dx=bx-ax,dz=bz-az,q=dx*dx+dz*dz,D=A[2]+B[2];
+    if(q>=D*D)continue;
+    if(q<1e-8){dx=Math.random()-.5;dz=Math.random()-.5;q=dx*dx+dz*dz}
+    var dist=Math.sqrt(q),k=(D-dist)/dist;
+    if(Math.abs(dx*k)>Math.abs(px))px=dx*k; if(Math.abs(dz*k)>Math.abs(pz))pz=dz*k; // deepest overlap per axis
+   }}
+  if(!px&&!pz)continue;
   var wa=(a.locked||a.hold)?0:1,wb=(b.locked||b.hold)?0:1,t=wa+wb;
   if(t===2){wa=wb=.5}else{wa=wa/t;wb=wb/t}
-  a.goal.x-=dx*push*2*wa;a.goal.z-=dz*push*2*wa;
-  b.goal.x+=dx*push*2*wb;b.goal.z+=dz*push*2*wb;
+  a.goal.x-=px*RESP*wa;a.goal.z-=pz*RESP*wa;
+  b.goal.x+=px*RESP*wb;b.goal.z+=pz*RESP*wb;
  }
 }
 // ---- juice: sound, shockwave ring, sparks, shake
