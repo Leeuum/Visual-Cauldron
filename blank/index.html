@@ -4,119 +4,156 @@
 <title>&nbsp;</title>
 <style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-canvas{position:fixed;left:0;top:0;width:100%;height:100%;touch-action:none;display:block}
-#site{display:none;position:fixed;left:0;top:0;width:100%;height:100%;background:#000}
+canvas{position:fixed;left:0;top:0;width:100%;height:100%;touch-action:none;display:block;transition:opacity 1.2s}
 </style></head><body>
-<canvas id="c"></canvas><div id="site"></div>
-<script>
+<script type="module">
+import * as THREE from './three.module.min.js';
 var IMG_SRC='foot.jpg';            // swap this file for any picture
-var COLS=4,ROWS=3;
-var cv=document.getElementById('c'),ctx=cv.getContext('2d');
-var dpr=Math.min(window.devicePixelRatio||1,2),VW,VH,W,H,OX,OY,PW,PH,T;
-var img=new Image(),pieces=[],hE=[],vE=[],dirty=true,drag=null,won=false;
+var COLS=4,ROWS=3,DEPTH=.38;
 
-function rnd(){return Math.random()<0.5?1:-1}
-function edge(c,x0,y0,x1,y1,s){
- if(!s){c.lineTo(x1,y1);return}
+var renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.setClearColor(0x000000);
+document.body.appendChild(renderer.domElement);
+var scene=new THREE.Scene();
+var camera=new THREE.PerspectiveCamera(38,1,.1,200);
+scene.add(new THREE.HemisphereLight(0xffffff,0x333344,1.25));
+var sun=new THREE.DirectionalLight(0xffffff,1.6);sun.position.set(-6,-10,16);scene.add(sun);
+
+var W,H,PW,PH,T,pieces=[],hE=[],vE=[],plane=new THREE.Plane(new THREE.Vector3(0,0,1),0);
+var ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),drag=null,won=false,winT=0,mx=0,my=0,camBase=new THREE.Vector3(),camLook=new THREE.Vector3();
+function rnd(){return Math.random()<.5?1:-1}
+
+// shape edge in y-down puzzle coords -> shape coords (y flipped)
+function edge(sh,x0,y0,x1,y1,s){
+ if(!s){sh.lineTo(x1,-y1);return}
  var dx=x1-x0,dy=y1-y0,nx=dy*s,ny=-dx*s;
- function p(a,b){return[x0+dx*a+nx*b,y0+dy*a+ny*b]}
+ function p(a,b){return[x0+dx*a+nx*b,-(y0+dy*a+ny*b)]}
  var q=[p(.35,0),p(.35,.06),p(.31,.08),p(.31,.14),p(.31,.25),p(.69,.25),p(.69,.14),p(.69,.08),p(.65,.06),p(.65,0)];
- c.lineTo(q[0][0],q[0][1]);
- c.bezierCurveTo(q[1][0],q[1][1],q[2][0],q[2][1],q[3][0],q[3][1]);
- c.bezierCurveTo(q[4][0],q[4][1],q[5][0],q[5][1],q[6][0],q[6][1]);
- c.bezierCurveTo(q[7][0],q[7][1],q[8][0],q[8][1],q[9][0],q[9][1]);
- c.lineTo(x1,y1);
+ sh.lineTo(q[0][0],q[0][1]);
+ sh.bezierCurveTo(q[1][0],q[1][1],q[2][0],q[2][1],q[3][0],q[3][1]);
+ sh.bezierCurveTo(q[4][0],q[4][1],q[5][0],q[5][1],q[6][0],q[6][1]);
+ sh.bezierCurveTo(q[7][0],q[7][1],q[8][0],q[8][1],q[9][0],q[9][1]);
+ sh.lineTo(x1,-y1);
 }
-function layout(){
- VW=window.innerWidth;VH=window.innerHeight;
- cv.width=VW*dpr;cv.height=VH*dpr;
- var ar=img.width/img.height,mw=VW*.62,mh=VH*.62;
- W=mw;H=W/ar;if(H>mh){H=mh;W=H*ar}
- OX=(VW-W)/2;OY=(VH-H)/2;PW=W/COLS;PH=H/ROWS;T=Math.min(PW,PH)*.28;
- for(var i=0;i<pieces.length;i++)render(pieces[i]);
- dirty=true;
-}
-function render(p){
- var w=PW+2*T,h=PH+2*T,o=document.createElement('canvas');
- o.width=Math.ceil(w*dpr);o.height=Math.ceil(h*dpr);
- var c=o.getContext('2d');c.scale(dpr,dpr);
- var x=T,y=T,r=p.r,k=p.c;
- var top=r?-hE[r-1][k]:0,bot=r<ROWS-1?hE[r][k]:0,lef=k?-vE[r][k-1]:0,rig=k<COLS-1?vE[r][k]:0;
- c.beginPath();c.moveTo(x,y);
- edge(c,x,y,x+PW,y,top);edge(c,x+PW,y,x+PW,y+PH,rig);
- edge(c,x+PW,y+PH,x,y+PH,bot);edge(c,x,y+PH,x,y,lef);
- c.closePath();
- c.save();c.clip();c.drawImage(img,-(k*PW-T),-(r*PH-T),W,H);c.restore();
- c.lineWidth=1.5;c.strokeStyle='rgba(0,0,0,.55)';c.stroke();
- p.cv=o;p.cw=w;p.ch=h;
-}
-function init(){
- var i,r,c;
+function build(tex){
+ var ar=tex.image.width/tex.image.height;
+ W=15;H=W/ar;PW=W/COLS;PH=H/ROWS;T=Math.min(PW,PH)*.28;
+ tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
+ var capMat=new THREE.MeshStandardMaterial({map:tex,roughness:.55,metalness:0});
+ var sideMat=new THREE.MeshStandardMaterial({color:0x151515,roughness:.8});
+ var r,c;
  for(r=0;r<ROWS-1;r++){hE[r]=[];for(c=0;c<COLS;c++)hE[r][c]=rnd()}
  for(r=0;r<ROWS;r++){vE[r]=[];for(c=0;c<COLS-1;c++)vE[r][c]=rnd()}
- for(r=0;r<ROWS;r++)for(c=0;c<COLS;c++)pieces.push({r:r,c:c,locked:false,fx:0,fy:0});
- layout();
- for(i=0;i<pieces.length;i++){var p=pieces[i];
-  p.fx=(Math.random()*(VW-PW)-OX)/W;p.fy=(Math.random()*(VH-PH)-OY)/H;}
- for(i=pieces.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=pieces[i];pieces[i]=pieces[j];pieces[j]=t}
- dirty=true;
+ for(r=0;r<ROWS;r++)for(c=0;c<COLS;c++){
+  var x=c*PW,y=r*PH;
+  var top=r?-hE[r-1][c]:0,bot=r<ROWS-1?hE[r][c]:0,lef=c?-vE[r][c-1]:0,rig=c<COLS-1?vE[r][c]:0;
+  var sh=new THREE.Shape();sh.moveTo(x,-y);
+  edge(sh,x,y,x+PW,y,top);edge(sh,x+PW,y,x+PW,y+PH,rig);
+  edge(sh,x+PW,y+PH,x,y+PH,bot);edge(sh,x,y+PH,x,y,lef);
+  var g=new THREE.ExtrudeGeometry(sh,{depth:DEPTH,bevelEnabled:false,curveSegments:10,steps:1});
+  var pos=g.attributes.position,uv=g.attributes.uv;
+  for(var i=0;i<pos.count;i++)uv.setXY(i,pos.getX(i)/W,1+pos.getY(i)/H);
+  // center the geometry on the piece cell, then place in world
+  var cx=x+PW/2,cy=-(y+PH/2);g.translate(-cx,-cy,0);
+  var m=new THREE.Mesh(g,[capMat,sideMat]);
+  var tgt=new THREE.Vector3(cx-W/2,cy+H/2,0);
+  var p={mesh:m,target:tgt,goal:new THREE.Vector3(),locked:false,pop:0,r:r,c:c,hold:false};
+  m.userData.p=p;scene.add(m);pieces.push(p);
+ }
+ // faint outline of the frame
+ var pts=[new THREE.Vector3(-W/2,-H/2,.01),new THREE.Vector3(W/2,-H/2,.01),new THREE.Vector3(W/2,H/2,.01),new THREE.Vector3(-W/2,H/2,.01)];
+ var fr=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0x2a2a2a}));
+ scene.add(fr);
+ scatter();resize();
 }
-function px(p){return OX+p.fx*W}function py(p){return OY+p.fy*H}
-function tx(p){return OX+p.c*PW-T}function ty(p){return OY+p.r*PH-T}
-function draw(){
- if(!dirty)return;dirty=false;
- ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,VW,VH);
- ctx.fillStyle='#000';ctx.fillRect(0,0,VW,VH);
- if(!won){ctx.strokeStyle='#1c1c1c';ctx.lineWidth=2;ctx.strokeRect(OX,OY,W,H)}
- var i,p;
- for(i=0;i<pieces.length;i++){p=pieces[i];if(p.locked)ctx.drawImage(p.cv,tx(p),ty(p),p.cw,p.ch)}
- for(i=0;i<pieces.length;i++){p=pieces[i];if(!p.locked){
-  if(p===drag){ctx.shadowColor='rgba(0,0,0,.8)';ctx.shadowBlur=18}
-  ctx.drawImage(p.cv,OX+p.fx*W-T,OY+p.fy*H-T,p.cw,p.ch);ctx.shadowBlur=0}}
+function scatter(){
+ var aspect=window.innerWidth/window.innerHeight,ax=Math.max(W*.8,H*.8*aspect*.8),ay=H*.85;
+ pieces.forEach(function(p,i){
+  var x,y,k=0;
+  do{x=(Math.random()*2-1)*ax;y=(Math.random()*2-1)*ay;k++}
+  while(k<60&&Math.abs(x)<W/2+PW*.2&&Math.abs(y)<H/2+PH*.2);
+  p.goal.set(x,y,i*.01);p.mesh.position.set(x,y,12+i*.3);
+  p.rz=(Math.random()-.5)*.5;p.mesh.rotation.z=p.rz;
+ });
 }
-function hit(x,y){
- for(var i=pieces.length-1;i>=0;i--){var p=pieces[i];if(p.locked)continue;
-  var lx=x-(OX+p.fx*W-T),ly=y-(OY+p.fy*H-T);
-  if(lx<0||ly<0||lx>=p.cw||ly>=p.ch)continue;
-  var d=p.cv.getContext('2d').getImageData(Math.floor(lx*dpr),Math.floor(ly*dpr),1,1).data;
-  if(d[3]>40)return p}
- return null;
+function resize(){
+ var w=window.innerWidth,h=window.innerHeight;renderer.setSize(w,h);
+ camera.aspect=w/h;
+ var t=Math.tan(camera.fov*Math.PI/360),tilt=.62; // radians from vertical
+ var needH=(H*1.35)/t,needW=(W*1.25)/(t*camera.aspect);
+ var d=Math.max(needH,needW)*.95;
+ camBase.set(0,-Math.sin(tilt)*d,Math.cos(tilt)*d);camLook.set(0,-H*.05,0);
+ camera.updateProjectionMatrix();
 }
-function pos(e){var t=(e.touches&&e.touches[0])||e;return[t.clientX,t.clientY]}
+window.addEventListener('resize',function(){if(pieces.length)resize()});
+
+function pick(e){
+ ndc.set(e.clientX/window.innerWidth*2-1,-(e.clientY/window.innerHeight)*2+1);
+ ray.setFromCamera(ndc,camera);
+ var list=[];pieces.forEach(function(p){if(!p.locked)list.push(p.mesh)});
+ var hit=ray.intersectObjects(list,false)[0];return hit&&hit.object.userData.p;
+}
+function planeAt(e,z){
+ ndc.set(e.clientX/window.innerWidth*2-1,-(e.clientY/window.innerHeight)*2+1);
+ ray.setFromCamera(ndc,camera);plane.constant=-z;
+ var v=new THREE.Vector3();return ray.ray.intersectPlane(plane,v)?v:null;
+}
+var cv=renderer.domElement;
 cv.addEventListener('pointerdown',function(e){
- if(won)return;var m=pos(e),p=hit(m[0],m[1]);if(!p)return;
- drag=p;p.ox=m[0]-(OX+p.fx*W);p.oy=m[1]-(OY+p.fy*H);
- pieces.splice(pieces.indexOf(p),1);pieces.push(p);
+ if(won)return;var p=pick(e);if(!p)return;
+ drag=p;p.hold=true;var v=planeAt(e,1.4);
+ p.off=v?new THREE.Vector3(p.goal.x-v.x,p.goal.y-v.y,0):new THREE.Vector3();
+ pieces.forEach(function(q,i){if(!q.locked&&q!==p)q.goal.z=Math.min(q.goal.z,i*.01)});
+ p.goal.z=1.4;
  try{cv.setPointerCapture(e.pointerId)}catch(x){}
- dirty=true;e.preventDefault();
+ e.preventDefault();
 });
 cv.addEventListener('pointermove',function(e){
- if(!drag)return;drag.fx=(e.clientX-drag.ox-OX)/W;drag.fy=(e.clientY-drag.oy-OY)/H;dirty=true;e.preventDefault();
+ mx=e.clientX/window.innerWidth*2-1;my=e.clientY/window.innerHeight*2-1;
+ if(!drag)return;var v=planeAt(e,1.4);if(!v)return;
+ drag.goal.x=v.x+drag.off.x;drag.goal.y=v.y+drag.off.y;e.preventDefault();
 });
 function up(){
- if(!drag)return;var p=drag;drag=null;
- var dx=px(p)-T-tx(p),dy=py(p)-T-ty(p);
- if(Math.sqrt(dx*dx+dy*dy)<Math.min(PW,PH)*.35){
-  p.locked=true;p.fx=(p.c*PW)/W;p.fy=(p.r*PH)/H;
-  pieces.splice(pieces.indexOf(p),1);pieces.unshift(p);check();
- }
- dirty=true;
+ if(!drag)return;var p=drag;drag=null;p.hold=false;
+ var dx=p.goal.x-p.target.x,dy=p.goal.y-p.target.y;
+ if(Math.sqrt(dx*dx+dy*dy)<Math.min(PW,PH)*.4){
+  p.locked=true;p.goal.copy(p.target);p.pop=1;
+ }else{p.goal.z=pieces.indexOf(p)*.01+.02;}
+ var n=0;pieces.forEach(function(q){if(q.locked)n++});
+ if(n===pieces.length){won=true;winT=0;}
 }
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-function check(){
- for(var i=0;i<pieces.length;i++)if(!pieces[i].locked)return;
- won=true;
- setTimeout(function(){var s=document.getElementById('site');s.style.display='block';cv.style.display='none'},1500);
+
+var clock=new THREE.Clock(),fade=false;
+function frame(){
+ requestAnimationFrame(frame);
+ var dt=Math.min(clock.getDelta(),.05),k=1-Math.pow(.0005,dt);
+ pieces.forEach(function(p,i){
+  var m=p.mesh,px=m.position.x,py=m.position.y;
+  var gz=p.goal.z;
+  if(won){winT+=0;gz=Math.max(0,Math.sin(winT*3-(p.c+p.r)*.6))*1.6*Math.min(1,winT/1)}
+  m.position.x+=(p.goal.x-m.position.x)*k;m.position.y+=(p.goal.y-m.position.y)*k;
+  m.position.z+=(gz-m.position.z)*Math.min(1,k*1.2);
+  // tilt toward direction of motion while held, settle flat otherwise
+  var vx=(m.position.x-px)/Math.max(dt,.001),vy=(m.position.y-py)/Math.max(dt,.001);
+  var tx=p.hold?Math.max(-.35,Math.min(.35,vy*.02)):0,ty=p.hold?Math.max(-.35,Math.min(.35,-vx*.02)):0;
+  m.rotation.x+=(tx-m.rotation.x)*k;m.rotation.y+=(ty-m.rotation.y)*k;
+  m.rotation.z+=(((p.locked||p.hold)?0:p.rz)-m.rotation.z)*k;
+  if(p.pop>0){p.pop=Math.max(0,p.pop-dt*3);m.scale.setScalar(1+.06*Math.sin(p.pop*Math.PI))}
+ });
+ if(won){winT+=dt;if(winT>3.2&&!fade){fade=true;cv.style.opacity=0}}
+ var swing=won?Math.min(1,winT/1.5):0;
+ camera.position.set(camBase.x*(1-swing*.6)+mx*1.2,camBase.y*(1-swing*.9)+my*.8,camBase.z*(1+swing*.1));
+ camera.lookAt(camLook);
+ renderer.render(scene,camera);
 }
-(function loop(){draw();requestAnimationFrame(loop)})();
-window.addEventListener('resize',function(){if(pieces.length)layout()});
-function start(){init()}
-img.onload=start;
-img.onerror=function(){ // fallback if the picture file is missing
+function fallback(){
  var f=document.createElement('canvas');f.width=960;f.height=640;var g=f.getContext('2d');
  var gr=g.createLinearGradient(0,0,960,640);gr.addColorStop(0,'#f6d365');gr.addColorStop(.5,'#fda085');gr.addColorStop(1,'#6c5ce7');
- g.fillStyle=gr;g.fillRect(0,0,960,640);
- img=new Image();img.onload=start;img.src=f.toDataURL();
-};
-img.src=IMG_SRC;
+ g.fillStyle=gr;g.fillRect(0,0,960,640);return new THREE.CanvasTexture(f);
+}
+new THREE.TextureLoader().load(IMG_SRC,build,undefined,function(){build(fallback())});
+if(location.search.indexOf('debug')>-1)window.__puz={get drag(){return drag},pieces:pieces,camera:camera,THREE:THREE,drop:function(){pieces.forEach(function(p){p.mesh.position.copy(p.goal)})}};
+frame();
 </script></body></html>
