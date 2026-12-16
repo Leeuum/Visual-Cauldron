@@ -241,7 +241,8 @@ function build(tex){
    cap=g.groups[0],ce=cap.start+cap.count; // group 0 = top (photo) cap only; bottom cap + walls take the board shade
   for(i=0;i<pos.count;i++){var isCap=i>=cap.start&&i<ce,k3=i*3;
    if(isCap){var rim=1+.22*Math.max(0,1-nrm.getY(i)); // worn, paler print where it rolls over the edge
-    col[k3]=br*(1+wm)*rim;col[k3+1]=br*rim;col[k3+2]=br*(1-wm)*rim}else{col[k3]=col[k3+1]=col[k3+2]=sb}}
+    col[k3]=br*(1+wm)*rim;col[k3+1]=br*rim;col[k3+2]=br*(1-wm)*rim}else{ // baked contact shade: wall darkens toward the table
+    var hh=Math.min(1,Math.max(0,pos.getY(i)/(dep+2*BT)));col[k3]=col[k3+1]=col[k3+2]=sb*(.72+.28*Math.sqrt(hh))}}
   g.setAttribute('color',new THREE.BufferAttribute(col,3));
   var m=new THREE.Mesh(g,[capMat,sideMat]);
   var tgt=new THREE.Vector3(cx-W/2,0,-(cy+H/2));
